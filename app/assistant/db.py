@@ -28,6 +28,12 @@ CREATE TABLE IF NOT EXISTS chunks (
     embedding VECTOR({config.EMBEDDING_DIMENSIONS}) NOT NULL
 );
 
+-- Uma linha por empresa: sobe a cada mudança na base e serve de trava entre as mudanças.
+CREATE TABLE IF NOT EXISTS knowledge_version (
+    tenant_id TEXT PRIMARY KEY,
+    version   BIGINT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS answer_cache (
     tenant_id  TEXT NOT NULL,
     cache_key  TEXT NOT NULL,

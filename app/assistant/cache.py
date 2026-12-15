@@ -6,6 +6,7 @@ Pergunta pessoal não passa por aqui, nem para ler nem para gravar: quem decide 
 import hashlib
 import re
 
+import psycopg
 from psycopg.types.json import Jsonb
 
 from . import config, db
@@ -26,15 +27,6 @@ def get_exact(tenant_id: str, question: str) -> dict | None:
     return row[0] if row else None
 
 
-def put_exact(tenant_id: str, question: str, response: dict) -> None:
-    with db.connect() as conn:
-        conn.execute(
-            "INSERT INTO answer_cache (tenant_id, cache_key, question, response) VALUES (%s, %s, %s, %s) "
-            "ON CONFLICT (tenant_id, cache_key) DO UPDATE SET response = EXCLUDED.response, created_at = NOW()",
-            (tenant_id, exact_key(question), question, Jsonb(response)),
-        )
-
-
 def get_semantic(tenant_id: str, embedding: list[float]) -> tuple[dict, float] | None:
     # O filtro fica na consulta: depois do LIMIT 1, a entrada de outra empresa esconderia a desta.
     with db.connect() as conn:
@@ -48,8 +40,32 @@ def get_semantic(tenant_id: str, embedding: list[float]) -> tuple[dict, float] |
     return None
 
 
-def put_semantic(tenant_id: str, question: str, embedding: list[float], response: dict) -> None:
+def base_version(tenant_id: str) -> int | None:
     with db.connect() as conn:
+        row = conn.execute("SELECT version FROM knowledge_version WHERE tenant_id = %s", (tenant_id,)).fetchone()
+    return row[0] if row else None
+
+
+def put(tenant_id: str, question: str, embedding: list[float], response: dict, version: int | None) -> None:
+    """Grava nos dois caches, só se a base ainda é a da versão lida antes da busca dos trechos."""
+    with db.connect() as conn, conn.transaction():
+        # A trava faz uma mudança na base esperar esta gravação, para então apagá-la. SKIP LOCKED: com
+        # uma mudança em andamento, a resposta não é guardada, em vez de esperar a indexação terminar.
+        current = conn.execute("SELECT 1 FROM knowledge_version WHERE tenant_id = %s AND version = %s "
+                               "FOR SHARE SKIP LOCKED", (tenant_id, version)).fetchone()
+        if current is None:
+            return
+        conn.execute(
+            "INSERT INTO answer_cache (tenant_id, cache_key, question, response) VALUES (%s, %s, %s, %s) "
+            "ON CONFLICT (tenant_id, cache_key) DO UPDATE SET response = EXCLUDED.response, created_at = NOW()",
+            (tenant_id, exact_key(question), question, Jsonb(response)),
+        )
         conn.execute("INSERT INTO semantic_cache (tenant_id, question, embedding, response) "
                      "VALUES (%s, %s, %s::vector, %s)",
                      (tenant_id, question, db.vector_literal(embedding), Jsonb(response)))
+
+
+def clear(conn: psycopg.Connection, tenant_id: str) -> None:
+    """Apaga as respostas da empresa, na transação de quem mudou a base."""
+    conn.execute("DELETE FROM answer_cache WHERE tenant_id = %s", (tenant_id,))
+    conn.execute("DELETE FROM semantic_cache WHERE tenant_id = %s", (tenant_id,))
