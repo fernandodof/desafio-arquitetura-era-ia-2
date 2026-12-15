@@ -1,5 +1,10 @@
 # Changelog do assistente
 
+## 2026-12-15
+- Os caches de respostas passam a ser separados por empresa: uma resposta gerada para uma empresa não é servida a outra (INC-01).
+- Perguntas sobre a situação do próprio colaborador não leem nem gravam nos caches de respostas: cada uma chega ao modelo com os dados atuais do sistema de RH (INC-02).
+- A data e a hora atuais saem do início das instruções e passam para a mensagem do usuário, antes do contexto. O modelo continua a recebê-las em toda chamada, e as instruções voltam a ser reaproveitadas pelo cache de prompt do provider (INC-04).
+
 ## 2026-08-12
 - O assistente passa a receber a data e a hora atuais no início das instruções do modelo. Pedido do produto: responder perguntas que dependem do dia, como prazos de solicitação de férias.
 
