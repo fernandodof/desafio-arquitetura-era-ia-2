@@ -143,4 +143,12 @@ A completar na etapa dos ADRs.
 
 ## Itens da suíte
 
-A completar na etapa da suíte.
+Itens de regressão em `evals/incidents.jsonl`; na baseline (`evals/baselines/v1-baseline.json`) todos falham.
+
+- `inc03-removido-cache-exato`: a pergunta já feita, depois da remoção.
+- `inc03-removido-cache-semantico`: a pergunta parecida, depois da remoção.
+- `inc03-removido-pergunta-nova`: uma pergunta que ninguém fez, depois da remoção (resposta do modelo, com os trechos órfãos).
+- `inc03-alterado-cache-exato`: a pergunta já feita, depois da nova versão do documento.
+- `inc03-alterado-cache-semantico`: a pergunta parecida, depois da nova versão.
+
+Não regressão, em `evals/regression.jsonl` (passa na baseline): `regressao-documento-alterado-pergunta-nova`, a face que a aplicação recebida já cumpre (o índice de um documento alterado fica correto).

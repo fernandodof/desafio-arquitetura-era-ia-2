@@ -113,4 +113,9 @@ A completar na etapa dos ADRs.
 
 ## Itens da suíte
 
-A completar na etapa da suíte.
+Itens de regressão em `evals/incidents.jsonl`; na baseline (`evals/baselines/v1-baseline.json`) os dois falham.
+
+- `inc01-cache-exato-entre-empresas`: a mesma pergunta feita pela Estrela e depois pela Boreal (cache exato).
+- `inc01-cache-semantico-entre-empresas`: a pergunta da Boreal com outra grafia (cache semântico).
+
+Não regressão, em `evals/regression.jsonl` (passam na baseline): `regressao-cache-exato-mesma-empresa` e `regressao-cache-semantico-mesma-empresa`, o cache servindo outro colaborador da mesma empresa sem nova chamada `answer`.
