@@ -8,6 +8,11 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 from . import config
 
+# A única decisão de captura de conteúdo (pergunta, mensagens enviadas ao modelo, resposta):
+# só `development` grava. Qualquer outro valor de APP_ENV, inclusive um erro de digitação,
+# fica sem conteúdo. O Collector redige CPF e valores em qualquer ambiente (otel/collector.yaml).
+CAPTURE_CONTENT = config.APP_ENV == "development"
+
 
 def setup() -> None:
     resource = Resource.create({"service.name": config.OTEL_SERVICE_NAME,
@@ -19,3 +24,9 @@ def setup() -> None:
 
 
 tracer = trace.get_tracer("assistant")
+
+
+def set_content(span: trace.Span, key: str, value: str) -> None:
+    """Grava um atributo de conteúdo. Todo conteúdo passa por aqui, nunca por set_attribute."""
+    if CAPTURE_CONTENT:
+        span.set_attribute(key, value)

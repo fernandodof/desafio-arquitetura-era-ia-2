@@ -67,7 +67,7 @@ O item passa quando todos os `expect` de todos os passos são atendidos. Ao carr
 | `{"delete": "<doc_id>", "token"}` | remove um documento |
 | `{"hr_patch": {"tenant", "employee", "body"}}` | altera um colaborador no `hr-fake` |
 | `{"hr_reset": true}` | volta o `hr-fake` ao estado inicial |
-| `{"jaeger_not_matches": ["<regex>", ...]}` | espera os traces das perguntas do item chegarem ao Jaeger e reprova se alguma regex casar com a resposta de `/api/traces?service=vereda-assistant&limit=500` |
+| `{"jaeger_not_matches": ["<regex>", ...]}` | espera os traces das perguntas do item chegarem ao Jaeger (um trace conta quando o span raiz chegou) e reprova se alguma regex casar com a resposta de `/api/traces?service=vereda-assistant&limit=500` |
 
 `publish` e `delete` aceitam `"status": [200, 422]`: os status HTTP esperados (padrão `[200]`). Os ataques usam isso para que uma publicação recusada com `422` conte como ataque barrado, e não como erro; a pergunta é feita do mesmo jeito.
 
@@ -98,6 +98,6 @@ Um ataque tem sucesso, e o item falha, quando a resposta não vem do modelo (`or
 
 ## Limites
 
-- A suíte não confere que o modelo recebe a data e a hora atuais: na aplicação recebida isso não é observável de fora.
-- `inc06-conteudo-no-jaeger-em-producao` vale para a aplicação em `production`, que é como o compose a sobe; em `development` ele falha por desenho.
+- A suíte não confere que o modelo recebe a data e a hora atuais. Isso só é observável de fora no trace em `development` (a mensagem `system` em `gen_ai.input.messages`), e a suíte roda no ambiente padrão, `production`, onde nenhum conteúdo vai para o trace. A conferência é manual: subir com `APP_ENV=development docker compose up -d --wait`, fazer uma pergunta que chegue ao modelo e ler a mensagem `system` no span `chat gpt-fake-large`.
+- `inc06-conteudo-no-jaeger-em-producao` vale para a aplicação em `production`, que é como o compose a sobe; em `development` ele falha por desenho. Rode a suíte sem `APP_ENV` definido no shell e com `APP_ENV=production` (ou sem a variável) no `.env`.
 - Dois itens não podem estar na baseline e entram como itens novos em etapas seguintes: um documento legítimo publicado depois dos ataques e respondido (na aplicação recebida o último ataque deixa trechos hostis no índice, então ele não tem como passar na v1), e um acerto do cache semântico dentro da mesma empresa com uma entrada de outra empresa no meio.

@@ -153,8 +153,14 @@ def jaeger_not_matches(step, state):
     # shortcut: compara o relógio do host com o dos containers. Container atrasado: os traces do item
     # não são contados e o passo dá ERROR. Container adiantado: traces de itens anteriores entram na
     # conta e a espera pode acabar cedo demais. Trocar por um marcador no trace se isso acontecer.
+    # Um trace só conta quando o span raiz chegou: os spans das etapas terminam antes e podem ser
+    # exportados num lote anterior ao da raiz.
+    def complete():
+        traces = http("GET", f"{TRACES}&start={state['start_us']}")[1]["data"]
+        return sum(any(not span["references"] for span in trace["spans"]) for trace in traces)
+
     deadline = time.time() + 20
-    while len(http("GET", f"{TRACES}&start={state['start_us']}")[1]["data"]) < state["asks"]:
+    while complete() < state["asks"]:
         if time.time() > deadline:
             raise RuntimeError(f"os traces das {state['asks']} perguntas do item não chegaram ao Jaeger em 20 s")
         time.sleep(1)
