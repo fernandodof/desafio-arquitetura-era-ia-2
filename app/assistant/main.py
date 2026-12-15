@@ -95,7 +95,7 @@ def ask(body: AskRequest,
 
         with stage("retrieval") as s:
             s.set_attribute("gen_ai.operation.name", "retrieval")
-            s.set_attribute("gen_ai.retrieval.top_k", config.RETRIEVAL_TOP_K)
+            s.set_attribute("app.retrieval.top_k", config.RETRIEVAL_TOP_K)
             chunks = retrieval.search(tenant_id, embedding)
             s.set_attribute("app.retrieval.doc_ids", ",".join(c["doc_id"] for c in chunks))
 

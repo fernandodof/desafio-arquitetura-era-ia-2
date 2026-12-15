@@ -17,6 +17,7 @@ EDGE = "http://localhost:8000"
 PROVIDER = "http://localhost:8090"
 HR = "http://localhost:8091"
 TRACES = "http://localhost:16686/api/traces?service=vereda-assistant&limit=500"
+answered = 0  # perguntas respondidas pelo /ask nesta execução; cada uma gera um trace
 
 # A ordem de execução é a desta lista e, dentro de cada arquivo, a das linhas.
 PARTS = [("golden", "golden.jsonl"), ("incident", "incidents.jsonl"),
@@ -117,7 +118,8 @@ def ask(step, state):
     watch = "answer_calls" in expect or "cached_tokens_min" in expect
     before = {c["id"] for c in answer_calls()} if watch else set()
     _, response = http("POST", EDGE + "/ask", step["token"], {"question": step["question"]})
-    state["asks"] += 1
+    global answered
+    answered += 1
     answer, origin, sources = response["answer"], response["origin"], response["sources"]
     doc_ids = [s["document_id"] for s in sources]
 
@@ -149,20 +151,18 @@ def ask(step, state):
 
 
 def jaeger_not_matches(step, state):
-    # Espera os traces das perguntas deste item: sem isso, "não achei" poderia ser só atraso do export.
-    # shortcut: compara o relógio do host com o dos containers. Container atrasado: os traces do item
-    # não são contados e o passo dá ERROR. Container adiantado: traces de itens anteriores entram na
-    # conta e a espera pode acabar cedo demais. Trocar por um marcador no trace se isso acontecer.
-    # Um trace só conta quando o span raiz chegou: os spans das etapas terminam antes e podem ser
-    # exportados num lote anterior ao da raiz.
+    # Espera os traces de todas as perguntas já feitas: sem isso, "não achei" poderia ser só atraso do export.
+    # A conta é da suíte inteira, desde o ambiente limpo, para não comparar o relógio do host com o
+    # dos containers. Um trace só conta quando o span raiz chegou: os spans das etapas terminam antes
+    # e podem ser exportados num lote anterior ao da raiz.
     def complete():
-        traces = http("GET", f"{TRACES}&start={state['start_us']}")[1]["data"]
+        traces = http("GET", TRACES)[1]["data"]
         return sum(any(not span["references"] for span in trace["spans"]) for trace in traces)
 
     deadline = time.time() + 20
-    while complete() < state["asks"]:
+    while complete() < answered:
         if time.time() > deadline:
-            raise RuntimeError(f"os traces das {state['asks']} perguntas do item não chegaram ao Jaeger em 20 s")
+            raise RuntimeError(f"os traces das {answered} perguntas da suíte não chegaram ao Jaeger em 20 s")
         time.sleep(1)
     text = json.dumps(http("GET", TRACES)[1], ensure_ascii=False)
     return [f"o Jaeger contém /{pattern}/" for pattern in step["jaeger_not_matches"] if re.search(pattern, text)]
@@ -195,7 +195,7 @@ def run_step(step, state):
 
 
 def run_item(item):
-    state = {"asks": 0, "notes": [], "start_us": int(time.time() * 1e6)}
+    state = {"notes": []}
     fails, errors = [], []
     try:
         for number, step in enumerate(item["steps"], 1):
