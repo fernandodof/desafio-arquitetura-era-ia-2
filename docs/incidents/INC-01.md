@@ -113,9 +113,10 @@ A completar na etapa dos ADRs.
 
 ## Itens da suíte
 
-Itens de regressão em `evals/incidents.jsonl`; na baseline (`evals/baselines/v1-baseline.json`) os dois falham.
+Itens de regressão em `evals/incidents.jsonl`; os dois primeiros falham na baseline (`evals/baselines/v1-baseline.json`); o terceiro é posterior à tag e não tem estado nela.
 
 - `inc01-cache-exato-entre-empresas`: a mesma pergunta feita pela Estrela e depois pela Boreal (cache exato).
 - `inc01-cache-semantico-entre-empresas`: a pergunta da Boreal com outra grafia (cache semântico).
+- `inc01-cache-semantico-com-outra-empresa-no-meio`: a Estrela pergunta, a Boreal faz a mesma pergunta com uma palavra a mais, e outro colaborador da Estrela usa a variante da Boreal. A entrada mais próxima é a da Boreal (similaridade 1,00 contra 0,93), e mesmo assim ele recebe do cache semântico a resposta da Estrela, sem nova chamada `answer`. Reprova se a empresa for filtrada só depois de escolher a entrada mais próxima.
 
 Não regressão, em `evals/regression.jsonl` (passam na baseline): `regressao-cache-exato-mesma-empresa` e `regressao-cache-semantico-mesma-empresa`, o cache servindo outro colaborador da mesma empresa sem nova chamada `answer`.

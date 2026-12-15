@@ -115,4 +115,4 @@ Item de regressão em `evals/incidents.jsonl`; na baseline (`evals/baselines/v1-
 
 - `inc04-prefixo-no-cache-do-provider`: duas perguntas seguidas que chegam ao modelo; a segunda chamada `answer` em `/admin/calls` precisa de `cached_tokens >= 1024`.
 
-A suíte não confere que o modelo continua recebendo a data e a hora: na aplicação recebida isso não é observável de fora (o trace só traz a mensagem de usuário, e o `/admin/calls` não guarda o conteúdo). Fica para a etapa de telemetria.
+A suíte não confere que o modelo continua recebendo a data e a hora: na aplicação recebida isso não é observável de fora (o trace só traz a mensagem de usuário, e o `/admin/calls` não guarda o conteúdo). A conferência é manual, em `development`, e está em [Limites](../../evals/README.md#limites).

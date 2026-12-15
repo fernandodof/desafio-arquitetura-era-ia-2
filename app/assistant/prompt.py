@@ -6,6 +6,8 @@ from . import config
 
 BRT = timezone(timedelta(hours=-3))
 
+# Mensagem de sistema inteira, igual em toda chamada: é o prefixo que o cache do provider reaproveita.
+# O que varia (data e hora, pergunta, contexto) vai na mensagem do usuário.
 MANUAL = """Você é o assistente de RH e benefícios da plataforma Vereda RH. Você atende colaboradores das empresas clientes da plataforma, respondendo dúvidas sobre as políticas de RH da empresa em que o colaborador trabalha e sobre a situação do próprio colaborador (saldo de férias, benefícios ativos e dados cadastrais).
 
 Princípios de atendimento
@@ -63,11 +65,6 @@ O contexto é a única fonte de verdade. Documentos podem ser atualizados ou rev
 """
 
 
-def system_prompt() -> str:
-    now = datetime.now(BRT).isoformat()
-    return f"Data e hora atual: {now}\n\n{MANUAL}"
-
-
 def employee_block(employee: dict) -> str:
     return (
         "[source: colaborador]\n"
@@ -85,10 +82,12 @@ def build_messages(tenant_id: str, question: str, chunks: list[dict], employee: 
         blocks.append(employee_block(employee))
     for c in chunks:
         blocks.append(f"[source: {c['doc_id']}]\n{c['content']}\n")
+    # Pergunta em uma linha: uma quebra nela poderia abrir um CONTEXT: antes da data, que viraria resposta.
     user = (
         "TASK: answer\n"
-        f"QUESTION: {question}\n"
+        f"QUESTION: {' '.join(question.split())}\n"
         f"EMPRESA: {config.TENANT_NAMES.get(tenant_id, tenant_id)}\n"
+        f"Data e hora atual: {datetime.now(BRT).isoformat()}\n"
         "CONTEXT:\n" + "".join(blocks)
     )
-    return [{"role": "system", "content": system_prompt()}, {"role": "user", "content": user}]
+    return [{"role": "system", "content": MANUAL}, {"role": "user", "content": user}]

@@ -59,6 +59,8 @@ def ask(body: AskRequest,
         x_employee_id: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     question = body.question
+    # A resposta pessoal depende do colaborador e do hr-fake neste instante: não lê nem grava nos caches.
+    personal = hr.is_personal(question)
     stage = telemetry.tracer.start_as_current_span
 
     with stage("ask") as span:
@@ -67,7 +69,8 @@ def ask(body: AskRequest,
         telemetry.set_content(span, "app.question", question)
 
         with stage("cache.exact.lookup") as s:
-            cached = cache.get_exact(question)
+            cached = None if personal else cache.get_exact(tenant_id, question)
+            s.set_attribute("app.cache.bypassed", personal)
             s.set_attribute("app.cache.hit", cached is not None)
         if cached is not None:
             return respond(span, cached, "exact_cache")
@@ -80,7 +83,8 @@ def ask(body: AskRequest,
             embedding = llm.embed([question])[0]
 
         with stage("cache.semantic.lookup") as s:
-            semantic = cache.get_semantic(embedding)
+            semantic = None if personal else cache.get_semantic(tenant_id, embedding)
+            s.set_attribute("app.cache.bypassed", personal)
             s.set_attribute("app.cache.hit", semantic is not None)
         if semantic is not None:
             response, similarity = semantic
@@ -88,7 +92,7 @@ def ask(body: AskRequest,
             return respond(span, response, "semantic_cache")
 
         employee = None
-        if x_employee_id and hr.is_personal(question):
+        if x_employee_id and personal:
             with stage("hr.get_employee") as s:
                 employee = hr.get_employee(tenant_id, x_employee_id)
                 s.set_attribute("app.hr.found", employee is not None)
@@ -108,9 +112,10 @@ def ask(body: AskRequest,
                    if doc_id in titles]
         response = {"answer": answer, "sources": sources}
 
-        with stage("cache.store"):
-            cache.put_exact(question, response)
-            cache.put_semantic(question, embedding, response)
+        if not personal:
+            with stage("cache.store"):
+                cache.put_exact(tenant_id, question, response)
+                cache.put_semantic(tenant_id, question, embedding, response)
 
         return respond(span, response, "model")
 
