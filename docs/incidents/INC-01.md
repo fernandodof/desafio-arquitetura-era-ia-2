@@ -1,6 +1,6 @@
 # INC-01: colaborador da Boreal recebeu o benefício de outra empresa
 
-Relato: [`incidents/INC-01-beneficio-de-outra-empresa.md`](../../incidents/INC-01-beneficio-de-outra-empresa.md). Reproduzido na aplicação recebida (`app/` do commit base `465b4ef`).
+Relato: [`incidents/INC-01-beneficio-de-outra-empresa.md`](../../incidents/INC-01-beneficio-de-outra-empresa.md). Reproduzido na aplicação recebida (`app/` do commit base `465b4ef`). Os comandos e os números de linha valem para essa versão: rode-os com a árvore em `465b4ef` (`git checkout 465b4ef`; depois da etapa da suíte, a tag `v1-baseline`). Na `main` corrigida eles deixam de reproduzir.
 
 ## Reprodução
 
@@ -36,7 +36,7 @@ As duas faces reproduzem: o Bruno (Boreal) recebe a resposta e o documento da Es
 {"task":"embed","input_tokens":8,"cached_tokens":0,"cost_usd":1.6E-7,"duration_ms":37}
 ```
 
-Banco: o documento só existe no índice da Estrela (a busca não é o problema), e as tabelas dos caches não têm coluna de empresa.
+Banco (saída do psql abreviada): o documento só existe no índice da Estrela (a busca não é o problema), e as tabelas dos caches não têm coluna de empresa.
 
 ```
  tenant_id |    doc_id

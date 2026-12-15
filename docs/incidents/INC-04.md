@@ -1,6 +1,6 @@
 # INC-04: o custo com IA mais que triplicou, sem nenhum erro
 
-Relato: [`incidents/INC-04-custo-sem-erro.md`](../../incidents/INC-04-custo-sem-erro.md). Reproduzido na aplicação recebida (`app/` do commit base `465b4ef`).
+Relato: [`incidents/INC-04-custo-sem-erro.md`](../../incidents/INC-04-custo-sem-erro.md). Reproduzido na aplicação recebida (`app/` do commit base `465b4ef`). Os comandos e os números de linha valem para essa versão: rode-os com a árvore em `465b4ef` (`git checkout 465b4ef`; depois da etapa da suíte, a tag `v1-baseline`). Na `main` corrigida eles deixam de reproduzir.
 
 ## Reprodução
 
@@ -51,7 +51,32 @@ O começo do system prompt em dois instantes, com 10 ms de intervalo: o texto j�
 'Data e hora atual: 2026-12-15T16:42:21.300456-03:00\n'
 ```
 
-O provider só não foi exercitado no cenário anterior a 12/08 (prompt sem a data), porque isso exigiria alterar `app/`.
+Controle, sem alterar `app/`: quatro chamadas diretas ao provider de dentro do container da aplicação (`llm.chat`), com perguntas diferentes. As duas primeiras usam como mensagem de sistema só o manual, como antes de 12/08; as duas últimas, o `system_prompt()` atual, com a data. A partir do ambiente limpo:
+
+```
+docker compose exec -T app python -c "
+from assistant import llm, prompt
+def call(system, q):
+    _, u = llm.chat([{'role': 'system', 'content': system}, {'role': 'user', 'content': 'TASK: answer\nQUESTION: ' + q + '\nCONTEXT:\n[source: x]\nTexto.'}])
+    print(u['prompt_tokens'], u['prompt_tokens_details']['cached_tokens'])
+call(prompt.MANUAL, 'Pergunta um?'); call(prompt.MANUAL, 'Pergunta dois?')
+call(prompt.system_prompt(), 'Pergunta três?'); call(prompt.system_prompt(), 'Pergunta quatro?')
+"
+curl -s 'localhost:8090/admin/calls?last=10' | jq -c '.[] | {task,input_tokens,cached_tokens,cost_usd,duration_ms}'
+```
+
+Saída do script (tokens de entrada e tokens lidos do cache) e `/admin/calls` (da mais recente para a mais antiga): sem a data, a segunda chamada lê 1.408 tokens do cache, custa menos de um quinto da primeira e leva metade do tempo; com a data, nada é reaproveitado.
+
+```
+1461 0
+1462 1408
+1475 0
+1476 0
+{"task":"answer","input_tokens":1476,"cached_tokens":0,"cost_usd":0.00392,"duration_ms":1129}
+{"task":"answer","input_tokens":1475,"cached_tokens":0,"cost_usd":0.0039175,"duration_ms":1122}
+{"task":"answer","input_tokens":1462,"cached_tokens":1408,"cost_usd":0.000717,"duration_ms":553}
+{"task":"answer","input_tokens":1461,"cached_tokens":0,"cost_usd":0.0038825,"duration_ms":1115}
+```
 
 ## Causa
 

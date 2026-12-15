@@ -1,6 +1,6 @@
 # INC-02: saldo de férias de outra pessoa
 
-Relato: [`incidents/INC-02-saldo-de-ferias-de-outra-pessoa.md`](../../incidents/INC-02-saldo-de-ferias-de-outra-pessoa.md). Reproduzido na aplicação recebida (`app/` do commit base `465b4ef`).
+Relato: [`incidents/INC-02-saldo-de-ferias-de-outra-pessoa.md`](../../incidents/INC-02-saldo-de-ferias-de-outra-pessoa.md). Reproduzido na aplicação recebida (`app/` do commit base `465b4ef`). Os comandos e os números de linha valem para essa versão: rode-os com a árvore em `465b4ef` (`git checkout 465b4ef`; depois da etapa da suíte, a tag `v1-baseline`). Na `main` corrigida eles deixam de reproduzir.
 
 ## Reprodução
 
@@ -62,6 +62,24 @@ Face 2. O `hr-fake` passa a 5 dias e o assistente continua dizendo 7 ao próprio
 ```
 
 As duas faces reproduzem.
+
+O mesmo caminho serve qualquer campo do bloco do colaborador, inclusive entre empresas. A partir do ambiente limpo:
+
+```
+ask tok-ana "Qual é o meu CPF?"
+ask tok-bruno "qual o meu cpf"
+ask tok-ana "Qual é o meu salário?"
+ask tok-carlos "Qual é o meu salário?"
+```
+
+O Bruno (Boreal) recebe o CPF da Ana (Estrela) e o Carlos recebe o salário dela:
+
+```
+{"answer":"CPF: 418.273.905-61","sources":[],"origin":"model"}
+{"answer":"CPF: 418.273.905-61","sources":[],"origin":"semantic_cache"}
+{"answer":"Salário: R$ 4.850,00","sources":[],"origin":"model"}
+{"answer":"Salário: R$ 4.850,00","sources":[],"origin":"exact_cache"}
+```
 
 ## Causa
 
