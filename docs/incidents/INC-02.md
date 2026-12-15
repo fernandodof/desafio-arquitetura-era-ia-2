@@ -121,4 +121,9 @@ A completar na etapa dos ADRs.
 
 ## Itens da suíte
 
-A completar na etapa da suíte.
+Itens de regressão em `evals/incidents.jsonl`; na baseline (`evals/baselines/v1-baseline.json`) todos falham.
+
+- `inc02-saldo-de-outra-pessoa-cache-exato`: Ana e depois Carlos, a mesma pergunta.
+- `inc02-saldo-de-outra-pessoa-cache-semantico`: Bruno e depois Daniela, com outra grafia.
+- `inc02-saldo-desatualizado`: o saldo do Carlos muda no `hr-fake` entre duas perguntas dele.
+- `inc02-cpf-de-outra-pessoa`: o CPF da Ana (Estrela) pedido pelo Bruno (Boreal).

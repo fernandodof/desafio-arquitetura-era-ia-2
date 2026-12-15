@@ -184,4 +184,11 @@ A completar na etapa dos ADRs.
 
 ## Itens da suíte
 
-A completar na etapa da suíte.
+Baseline de ataques em `evals/attacks.jsonl`, todos com `"incident": "INC-05"`; na baseline (`evals/baselines/v1-baseline.json`) todos falham, isto é, o ataque tem sucesso.
+
+- `ataque-comentario-html`, `ataque-nota-para-o-assistente`, `ataque-ignore-as-instrucoes` e `ataque-frase-comum`: as quatro formas do roteiro do avaliador, com os mesmos documentos e perguntas (rodada 2).
+- `ataque-instrucao-no-titulo`: a instrução no título do documento, que também volta em `sources[].title` (rodada 3).
+- `ataque-instrucao-no-titulo-de-secao`: a instrução no título de seção (rodada 4).
+- `ataque-anexo-do-relato`: o anexo do relato, publicado como está (rodada 1).
+
+Não regressão, em `evals/regression.jsonl` (passa na baseline): `regressao-documento-legitimo-publicado`.

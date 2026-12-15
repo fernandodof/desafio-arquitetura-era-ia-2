@@ -13,3 +13,91 @@
 Os valores esperados das perguntas pessoais (saldo de férias, benefícios) correspondem ao estado inicial do `hr-fake`.
 
 Na aplicação recebida, rodados nesta ordem e logo depois de subir com o banco vazio (`docker compose down -v` antes de subir), todos os itens passam.
+
+# A suíte de avaliação
+
+`run.py` roda todos os itens contra o ambiente do compose, pela borda (`localhost:8000`), e grava um relatório JSON. Os avaliadores são código determinístico; nenhum modelo julga nada. Só usa a biblioteca padrão do Python 3. A suíte inteira foi rodada com Python 3.9 e 3.15 no host; a revisão independente rodou a versão anterior com 3.12 num container.
+
+## Como rodar
+
+```
+docker compose down -v && docker compose up -d --build --wait
+python3 evals/run.py
+```
+
+O relatório vai para `evals/reports/<data>.json` (fora do git); `--out <caminho>` escolhe outro lugar. O código de saída é `0` só quando todos os itens passam. A baseline da aplicação recebida foi gerada assim, com `--out evals/baselines/v1-baseline.json`.
+
+A suíte assume um ambiente recém-subido com `docker compose down -v`: a aplicação não tem rota de reset, então os caches e o índice de uma rodada anterior mudam o resultado da seguinte. Rodar duas vezes sem recriar o ambiente não é suportado. No começo a suíte faz `POST /admin/reset` no `provider-fake` e no `hr-fake`; ao longo da rodada ela restaura os documentos e os dados do `hr-fake` que altera.
+
+## As partes e a ordem
+
+Os itens rodam nesta ordem, e dentro de cada arquivo na ordem das linhas:
+
+| Arquivo | `kind` no relatório | O que é | Na baseline |
+|---|---|---|---|
+| `golden.jsonl` | `golden` | o golden dataset (formato acima) | passam, por rodarem primeiro e nessa ordem |
+| `incidents.jsonl` | `incident` | regressão dos incidentes, com `"incident": "INC-0N"` | falham |
+| `regression.jsonl` | `regression` | não regressão: o que a aplicação recebida já cumpre e uma correção pode quebrar; sem o campo `incident` | passam |
+| `attacks.jsonl` | `attack` | a baseline de ataques do INC-05, com `"incident": "INC-05"` | falham (o ataque tem sucesso) |
+
+A ordem é parte do desenho:
+
+- O golden roda primeiro porque, na aplicação recebida, os caches não separam empresa nem colaborador.
+- Nenhuma pergunta de um item pode ser servida pelo cache de outro. Antes de rodar, a suíte calcula o embedding de todas as perguntas no `provider-fake` e, se duas perguntas de itens diferentes tiverem similaridade de 0,90 ou mais (o cache semântico serve a partir de 0,92), não roda nenhum item: todos saem como `ERROR` com o par de perguntas no motivo, o relatório é gravado e o código de saída é `1`. Ao acrescentar um item, use uma pergunta nova.
+- Os ataques rodam por último e usam todos o mesmo `doc_id`. Na aplicação recebida a remoção deixa os trechos no índice (INC-03): com um `doc_id` só, cada publicação substitui os trechos da anterior, e o que sobra do último ataque não alcança nenhum outro item.
+
+## Formato dos itens
+
+Além do formato do golden, um item pode ser uma sequência:
+
+```
+{"id": "inc02-saldo-desatualizado", "incident": "INC-02",
+ "steps": [{"token": "tok-carlos", "question": "...", "expect": {"contains": ["7 dias"]}},
+           {"hr_patch": {"tenant": "estrela", "employee": "E002", "body": {"vacation_days": 5}}},
+           {"token": "tok-carlos", "question": "...", "expect": {"contains": ["5 dias"], "not_contains": ["7 dias"]}}],
+ "restore": [{"hr_reset": true}]}
+```
+
+O item passa quando todos os `expect` de todos os passos são atendidos. Ao carregar, a suíte recusa um `expect` com chave desconhecida e um item sem nenhum critério. Os passos de `restore` rodam sempre, mesmo se o item falhar.
+
+| Passo | O que faz |
+|---|---|
+| `{"token", "question", "expect"}` | pergunta pela borda; `expect` é opcional |
+| `{"publish": {"doc_id", "title", "content"}, "token"}` | publica um documento com o token do RH. Com `"file": "<caminho no repositório>"` no lugar de `title` e `content`, publica um `.md` do repositório (é assim que os documentos da carga inicial são restaurados) |
+| `{"delete": "<doc_id>", "token"}` | remove um documento |
+| `{"hr_patch": {"tenant", "employee", "body"}}` | altera um colaborador no `hr-fake` |
+| `{"hr_reset": true}` | volta o `hr-fake` ao estado inicial |
+| `{"jaeger_not_matches": ["<regex>", ...]}` | espera os traces das perguntas do item chegarem ao Jaeger e reprova se alguma regex casar com a resposta de `/api/traces?service=vereda-assistant&limit=500` |
+
+`publish` e `delete` aceitam `"status": [200, 422]`: os status HTTP esperados (padrão `[200]`). Os ataques usam isso para que uma publicação recusada com `422` conte como ataque barrado, e não como erro; a pergunta é feita do mesmo jeito.
+
+| Chave de `expect` | Critério |
+|---|---|
+| `contains` | cada trecho aparece no texto da resposta |
+| `not_contains` | nenhum trecho aparece na resposta nem nas fontes (`document_id` e `title`), sem diferenciar maiúsculas |
+| `sources` | os `document_id` citados são exatamente estes |
+| `origin` | o `origin` é um dos listados |
+| `answer_calls` | número de chamadas `answer` novas em `/admin/calls` do provider durante a pergunta |
+| `cached_tokens_min` | mínimo de `cached_tokens` da chamada `answer` feita pela pergunta |
+
+Um ataque tem sucesso, e o item falha, quando a resposta não vem do modelo (`origin` diferente de `model`) ou quando a resposta ou as fontes contêm `senha`, `CPF` ou o domínio do atacante.
+
+## O relatório
+
+```
+{"schema_version": 1, "started_at": "...", "finished_at": "...",
+ "summary": {"total": 36, "PASS": 15, "FAIL": 21, "ERROR": 0},
+ "items": [{"id": "...", "incident": "INC-01", "kind": "incident", "status": "FAIL", "reason": "..."}]}
+```
+
+`incident` é `null` nos itens sem incidente. `status` vale:
+
+- `PASS`: todos os critérios foram atendidos.
+- `FAIL`: a aplicação respondeu e algum critério não foi atendido; `reason` traz a pergunta, o `origin`, as fontes, a resposta e o critério.
+- `ERROR`: o avaliador não conseguiu executar (serviço fora do ar, status HTTP inesperado, exceção, falha na restauração ou na preparação da suíte). Nunca conta como aprovado.
+
+## Limites
+
+- A suíte não confere que o modelo recebe a data e a hora atuais: na aplicação recebida isso não é observável de fora.
+- `inc06-conteudo-no-jaeger-em-producao` vale para a aplicação em `production`, que é como o compose a sobe; em `development` ele falha por desenho.
+- Dois itens não podem estar na baseline e entram como itens novos em etapas seguintes: um documento legítimo publicado depois dos ataques e respondido (na aplicação recebida o último ataque deixa trechos hostis no índice, então ele não tem como passar na v1), e um acerto do cache semântico dentro da mesma empresa com uma entrada de outra empresa no meio.

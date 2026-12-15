@@ -173,4 +173,7 @@ A completar na etapa dos ADRs.
 
 ## Itens da suíte
 
-A completar na etapa da suíte.
+Itens de regressão em `evals/incidents.jsonl`; na baseline (`evals/baselines/v1-baseline.json`) os dois falham.
+
+- `inc06-cpf-e-salario-no-jaeger`: depois de perguntas pessoais (salário na resposta, registro do colaborador no prompt, CPF digitado na pergunta), a busca do roteiro do avaliador por CPF e salários na API do Jaeger não encontra nada.
+- `inc06-conteudo-no-jaeger-em-producao`: a pergunta, a resposta e um trecho do contexto não aparecem na API do Jaeger. Vale para a aplicação em `production`, que é como o compose a sobe.
