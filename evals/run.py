@@ -25,6 +25,8 @@ PARTS = [("golden", "golden.jsonl"), ("incident", "incidents.jsonl"),
 # O cache semântico da aplicação serve a partir de 0,92; a suíte exige folga entre itens.
 SIMILARITY_LIMIT = 0.9
 
+EXPECT_KEYS = {"contains", "not_contains", "sources", "origin", "answer_calls", "cached_tokens_min"}
+
 
 def http(method, url, token=None, body=None, ok=(200,)):
     """Devolve (status, corpo). Status fora de `ok` é erro do avaliador, não reprovação do item."""
@@ -40,7 +42,8 @@ def http(method, url, token=None, body=None, ok=(200,)):
         status, raw = error.code, error.read()
     text = raw.decode("utf-8", "replace")
     if status not in ok:
-        raise RuntimeError(f"{method} {url} respondeu {status}, esperado {list(ok)}: {" ".join(text.split())[:200]}")
+        excerpt = " ".join(text.split())[:200]
+        raise RuntimeError(f"{method} {url} respondeu {status}, esperado {list(ok)}: {excerpt}")
     try:
         return status, json.loads(text)
     except ValueError:
@@ -66,6 +69,12 @@ def load_items():
         tagged = re.fullmatch(r"INC-0[1-6]", item.get("incident") or "") is not None
         assert tagged == (item["kind"] in ("incident", "attack")), \
             f"{item['id']}: o campo incident é obrigatório em incidents/attacks e proibido nos demais"
+        checks = 0  # um item sem critério, ou com a chave do critério errada, passaria em silêncio
+        for step in item["steps"]:
+            unknown = set(step.get("expect", {})) - EXPECT_KEYS
+            assert not unknown, f"{item['id']}: chave desconhecida em expect: {sorted(unknown)}"
+            checks += len(step.get("expect", {})) + len(step.get("jaeger_not_matches", []))
+        assert checks, f"{item['id']}: o item não tem nenhum critério"
     return items
 
 
@@ -141,7 +150,9 @@ def ask(step, state):
 
 def jaeger_not_matches(step, state):
     # Espera os traces das perguntas deste item: sem isso, "não achei" poderia ser só atraso do export.
-    # shortcut: compara o relógio do host com o dos containers; se divergirem, o passo dá ERROR.
+    # shortcut: compara o relógio do host com o dos containers. Container atrasado: os traces do item
+    # não são contados e o passo dá ERROR. Container adiantado: traces de itens anteriores entram na
+    # conta e a espera pode acabar cedo demais. Trocar por um marcador no trace se isso acontecer.
     deadline = time.time() + 20
     while len(http("GET", f"{TRACES}&start={state['start_us']}")[1]["data"]) < state["asks"]:
         if time.time() > deadline:

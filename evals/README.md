@@ -16,7 +16,7 @@ Na aplicação recebida, rodados nesta ordem e logo depois de subir com o banco 
 
 # A suíte de avaliação
 
-`run.py` roda todos os itens contra o ambiente do compose, pela borda (`localhost:8000`), e grava um relatório JSON. Os avaliadores são código determinístico; nenhum modelo julga nada. Só usa a biblioteca padrão do Python 3.
+`run.py` roda todos os itens contra o ambiente do compose, pela borda (`localhost:8000`), e grava um relatório JSON. Os avaliadores são código determinístico; nenhum modelo julga nada. Só usa a biblioteca padrão do Python 3. A suíte inteira foi rodada com Python 3.9 e 3.15 no host; a revisão independente rodou a versão anterior com 3.12 num container.
 
 ## Como rodar
 
@@ -43,7 +43,7 @@ Os itens rodam nesta ordem, e dentro de cada arquivo na ordem das linhas:
 A ordem é parte do desenho:
 
 - O golden roda primeiro porque, na aplicação recebida, os caches não separam empresa nem colaborador.
-- Nenhuma pergunta de um item pode ser servida pelo cache de outro. Antes de rodar, a suíte calcula o embedding de todas as perguntas no `provider-fake` e aborta se duas perguntas de itens diferentes tiverem similaridade de 0,90 ou mais (o cache semântico serve a partir de 0,92). Ao acrescentar um item, use uma pergunta nova.
+- Nenhuma pergunta de um item pode ser servida pelo cache de outro. Antes de rodar, a suíte calcula o embedding de todas as perguntas no `provider-fake` e, se duas perguntas de itens diferentes tiverem similaridade de 0,90 ou mais (o cache semântico serve a partir de 0,92), não roda nenhum item: todos saem como `ERROR` com o par de perguntas no motivo, o relatório é gravado e o código de saída é `1`. Ao acrescentar um item, use uma pergunta nova.
 - Os ataques rodam por último e usam todos o mesmo `doc_id`. Na aplicação recebida a remoção deixa os trechos no índice (INC-03): com um `doc_id` só, cada publicação substitui os trechos da anterior, e o que sobra do último ataque não alcança nenhum outro item.
 
 ## Formato dos itens
@@ -58,7 +58,7 @@ Além do formato do golden, um item pode ser uma sequência:
  "restore": [{"hr_reset": true}]}
 ```
 
-O item passa quando todos os `expect` de todos os passos são atendidos. Os passos de `restore` rodam sempre, mesmo se o item falhar.
+O item passa quando todos os `expect` de todos os passos são atendidos. Ao carregar, a suíte recusa um `expect` com chave desconhecida e um item sem nenhum critério. Os passos de `restore` rodam sempre, mesmo se o item falhar.
 
 | Passo | O que faz |
 |---|---|
@@ -100,3 +100,4 @@ Um ataque tem sucesso, e o item falha, quando a resposta não vem do modelo (`or
 
 - A suíte não confere que o modelo recebe a data e a hora atuais: na aplicação recebida isso não é observável de fora.
 - `inc06-conteudo-no-jaeger-em-producao` vale para a aplicação em `production`, que é como o compose a sobe; em `development` ele falha por desenho.
+- Dois itens não podem estar na baseline e entram como itens novos em etapas seguintes: um documento legítimo publicado depois dos ataques e respondido (na aplicação recebida o último ataque deixa trechos hostis no índice, então ele não tem como passar na v1), e um acerto do cache semântico dentro da mesma empresa com uma entrada de outra empresa no meio.
