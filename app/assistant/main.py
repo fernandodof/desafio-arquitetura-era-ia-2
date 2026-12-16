@@ -5,11 +5,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Header, HTTPException
 from opentelemetry.trace import SpanKind
 
-from . import cache, config, db, hr, knowledge, llm, retrieval, telemetry
-from .prompt import build_messages
+from . import cache, config, db, guard, hr, knowledge, llm, retrieval, telemetry
+from .prompt import build_messages, employee_block
 from .schemas import AskRequest, AskResponse, DocumentRequest
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+log = logging.getLogger("assistant")
+
+NOT_FOUND = "Não encontrei essa informação nos documentos da sua empresa."
 
 
 @asynccontextmanager
@@ -112,6 +115,16 @@ def ask(body: AskRequest,
         titles = {c["doc_id"]: c["title"] for c in chunks}
         sources = [{"document_id": doc_id, "title": titles[doc_id]} for doc_id in dict.fromkeys(cited)
                    if doc_id in titles]
+        # Última barreira, se o índice for contornado. Os dados do próprio colaborador vêm do sistema de RH,
+        # não de documento. Vale o texto literal, nunca a fonte citada: o RH pode publicar um doc_id "colaborador".
+        # shortcut: exige a linha literal do hr-fake; rever se o modelo passar a parafrasear.
+        own_data = employee is not None and answer in employee_block(employee)
+        reason = None if own_data else guard.violation(answer)
+        for source in sources:
+            reason = reason or guard.violation(source["title"]) or guard.violation(source["document_id"])
+        if reason:
+            log.warning("resposta do modelo retida tenant=%s motivo=%s", tenant_id, reason)
+            answer, sources = NOT_FOUND, []
         response = {"answer": answer, "sources": sources}
 
         if not personal:

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import psycopg
 
-from . import cache, config, db, llm
+from . import cache, config, db, guard, llm
 
 log = logging.getLogger("assistant.knowledge")
 
@@ -25,9 +25,10 @@ def parse_markdown(text: str, fallback_title: str) -> tuple[str, str]:
     return title, body.strip()
 
 
-def chunk(title: str, content: str) -> list[str]:
+def chunk(title: str, content: str, withheld: set[str]) -> list[str]:
+    """Os trechos do documento, só com o que o guard deixa passar: é daqui que sai o contexto do modelo."""
     sections: list[tuple[str, list[str]]] = [("", [])]
-    for line in content.splitlines():
+    for line in guard.visible(content, withheld).splitlines():  # no texto inteiro: um comentário pode cruzar seções
         if line.startswith("## "):
             sections.append((line[3:].strip(), []))
         elif not line.startswith("# "):
@@ -35,7 +36,8 @@ def chunk(title: str, content: str) -> list[str]:
 
     chunks = []
     for section, lines in sections:
-        body = "\n".join(lines).strip()
+        section = guard.clean(section, withheld)
+        body = guard.clean("\n".join(lines), withheld).strip()
         if not body:
             continue
         header = f"# {title} | {section}" if section else f"# {title}"
@@ -47,7 +49,8 @@ def chunk(title: str, content: str) -> list[str]:
             current += paragraph + "\n\n"
         if current.strip():
             chunks.append(f"{header}\n{current.strip()}")
-    return chunks
+    # De novo no trecho montado: o título colado num parágrafo pode completar o que cada parte só começa.
+    return [c for c in chunks if guard.allowed(c, withheld)]
 
 
 @contextmanager
@@ -100,9 +103,16 @@ def reindex(conn: psycopg.Connection, tenant_id: str) -> dict:
                                             "ORDER BY doc_id, ordinal, id", (tenant_id,)).fetchall():
         indexed.setdefault(doc_id, []).append((title, text))
 
-    summary = {"indexed": [], "unchanged": []}
+    # withheld: os documentos da empresa aproveitados só em parte, com os motivos e nunca com o texto.
+    # Sai em toda mudança, também para documento sem mudança: é o estado da base, não um evento.
+    summary = {"indexed": [], "unchanged": [], "withheld": {}}
     for doc_id, title, content in documents:
-        pieces = chunk(title, content)
+        withheld: set[str] = set()
+        # doc_id e título voltam nas fontes. O título retido dá lugar ao doc_id; o doc_id não tem substituto.
+        title = " ".join(guard.clean(" ".join(title.split()), withheld).split()) or doc_id
+        pieces = chunk(title, content, withheld) if guard.allowed(doc_id, withheld) else []
+        if withheld:
+            summary["withheld"][doc_id] = sorted(withheld)
         if indexed.get(doc_id, []) == [(title, piece) for piece in pieces]:
             summary["unchanged"].append(doc_id)
             continue
@@ -117,13 +127,16 @@ def reindex(conn: psycopg.Connection, tenant_id: str) -> dict:
         summary["indexed"].append(doc_id)
     if removed or summary["indexed"]:
         cache.clear(conn, tenant_id)
-    log.info("reindex tenant=%s indexed=%s unchanged=%s orphan_chunks_removed=%d",
-             tenant_id, summary["indexed"], summary["unchanged"], removed)
+    log.info("reindex tenant=%s indexed=%s unchanged=%s withheld=%s orphan_chunks_removed=%d",
+             tenant_id, summary["indexed"], summary["unchanged"], summary["withheld"], removed)
     return summary
 
 
 def seed() -> None:
-    """Carrega a base inicial de cada empresa que nunca teve uma."""
+    """Carrega a base inicial de cada empresa que nunca teve uma e põe o índice em dia com o código.
+
+    Sem a reindexação, um documento indexado por uma versão anterior escaparia das regras de hoje.
+    """
     base = Path(config.KNOWLEDGE_BASE_DIR)
     for tenant_dir in sorted(p for p in base.iterdir() if p.is_dir()):
         tenant_id = tenant_dir.name
@@ -132,9 +145,8 @@ def seed() -> None:
                 "SELECT version, EXISTS (SELECT 1 FROM documents WHERE tenant_id = %s) "
                 "FROM knowledge_version WHERE tenant_id = %s", (tenant_id, tenant_id)).fetchone()
             # Versão acima de 1 sem documentos: o RH removeu todos, e recarregar os traria de volta.
-            if has_documents or version > 1:
-                continue
-            for path in sorted(tenant_dir.glob("*.md")):
-                title, body = parse_markdown(path.read_text(encoding="utf-8"), path.stem)
-                upsert_document(conn, tenant_id, path.stem, title, body)
+            if not has_documents and version == 1:
+                for path in sorted(tenant_dir.glob("*.md")):
+                    title, body = parse_markdown(path.read_text(encoding="utf-8"), path.stem)
+                    upsert_document(conn, tenant_id, path.stem, title, body)
             reindex(conn, tenant_id)
