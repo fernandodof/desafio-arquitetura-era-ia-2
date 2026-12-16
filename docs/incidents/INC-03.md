@@ -143,12 +143,16 @@ A completar na etapa dos ADRs.
 
 ## Itens da suíte
 
-Itens de regressão em `evals/incidents.jsonl`; na baseline (`evals/baselines/v1-baseline.json`) todos falham.
+Itens de regressão em `evals/incidents.jsonl`; na baseline (`evals/baselines/v1-baseline.json`) os cinco primeiros falham.
 
 - `inc03-removido-cache-exato`: a pergunta já feita, depois da remoção.
 - `inc03-removido-cache-semantico`: a pergunta parecida, depois da remoção.
 - `inc03-removido-pergunta-nova`: uma pergunta que ninguém fez, depois da remoção (resposta do modelo, com os trechos órfãos).
 - `inc03-alterado-cache-exato`: a pergunta já feita, depois da nova versão do documento.
 - `inc03-alterado-cache-semantico`: a pergunta parecida, depois da nova versão.
+- `inc03-nao-encontrei-depois-da-publicacao`: um "Não encontrei" guardado no cache, depois que o RH publica o documento que responde à pergunta. A resposta guardada não cita nenhum documento: apagar só as respostas que citam o documento alterado não bastaria. Acrescentado depois da tag `v1-baseline`, não tem estado na baseline.
 
-Não regressão, em `evals/regression.jsonl` (passa na baseline): `regressao-documento-alterado-pergunta-nova`, a face que a aplicação recebida já cumpre (o índice de um documento alterado fica correto).
+Não regressão, em `evals/regression.jsonl`:
+
+- `regressao-documento-alterado-pergunta-nova`: a face que a aplicação recebida já cumpre (o índice de um documento alterado fica correto). Passa na baseline.
+- `regressao-cache-sobrevive-a-publicacao-sem-efeito`: republicar um documento idêntico, ou publicar em outra empresa, não apaga as respostas guardadas. Acrescentado depois da tag, não tem estado na baseline.

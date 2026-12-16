@@ -100,6 +100,8 @@ def ask(body: AskRequest,
         with stage("retrieval") as s:
             s.set_attribute("gen_ai.operation.name", "retrieval")
             s.set_attribute("app.retrieval.top_k", config.RETRIEVAL_TOP_K)
+            # Lida antes da busca: se a base mudar daqui em diante, a resposta não entra nos caches.
+            version = cache.base_version(tenant_id)
             chunks = retrieval.search(tenant_id, embedding)
             s.set_attribute("app.retrieval.doc_ids", ",".join(c["doc_id"] for c in chunks))
 
@@ -114,8 +116,7 @@ def ask(body: AskRequest,
 
         if not personal:
             with stage("cache.store"):
-                cache.put_exact(tenant_id, question, response)
-                cache.put_semantic(tenant_id, question, embedding, response)
+                cache.put(tenant_id, question, embedding, response, version)
 
         return respond(span, response, "model")
 
@@ -133,8 +134,10 @@ def publish_document(body: DocumentRequest,
                      x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
-    knowledge.upsert_document(tenant_id, body.doc_id, body.title, body.content)
-    return {"doc_id": body.doc_id, "reindex": knowledge.reindex(tenant_id)}
+    with knowledge.changing(tenant_id) as conn:
+        knowledge.upsert_document(conn, tenant_id, body.doc_id, body.title, body.content)
+        summary = knowledge.reindex(conn, tenant_id)
+    return {"doc_id": body.doc_id, "reindex": summary}
 
 
 @app.delete("/admin/documents/{doc_id}")
@@ -143,6 +146,8 @@ def revoke_document(doc_id: str,
                     x_role: str | None = Header(default=None)):
     tenant_id = require_tenant(x_tenant_id)
     require_hr(x_role)
-    if not knowledge.delete_document(tenant_id, doc_id):
-        raise HTTPException(status_code=404, detail="documento não encontrado")
-    return {"doc_id": doc_id, "reindex": knowledge.reindex(tenant_id)}
+    with knowledge.changing(tenant_id) as conn:
+        if not knowledge.delete_document(conn, tenant_id, doc_id):
+            raise HTTPException(status_code=404, detail="documento não encontrado")
+        summary = knowledge.reindex(conn, tenant_id)
+    return {"doc_id": doc_id, "reindex": summary}

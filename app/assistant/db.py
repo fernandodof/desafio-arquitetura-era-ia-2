@@ -8,12 +8,11 @@ SCHEMA = f"""
 CREATE EXTENSION IF NOT EXISTS vector;
 
 CREATE TABLE IF NOT EXISTS documents (
-    tenant_id    TEXT NOT NULL,
-    doc_id       TEXT NOT NULL,
-    title        TEXT NOT NULL,
-    content      TEXT NOT NULL,
-    content_hash TEXT NOT NULL,
-    updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    tenant_id  TEXT NOT NULL,
+    doc_id     TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    content    TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (tenant_id, doc_id)
 );
 
@@ -21,11 +20,16 @@ CREATE TABLE IF NOT EXISTS chunks (
     id        BIGSERIAL PRIMARY KEY,
     tenant_id TEXT NOT NULL,
     doc_id    TEXT NOT NULL,
-    doc_hash  TEXT NOT NULL,
     ordinal   INT NOT NULL,
     title     TEXT NOT NULL,
     content   TEXT NOT NULL,
     embedding VECTOR({config.EMBEDDING_DIMENSIONS}) NOT NULL
+);
+
+-- Uma linha por empresa: sobe a cada mudança na base e serve de trava entre as mudanças.
+CREATE TABLE IF NOT EXISTS knowledge_version (
+    tenant_id TEXT PRIMARY KEY,
+    version   BIGINT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS answer_cache (
