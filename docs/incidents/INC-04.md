@@ -1,10 +1,11 @@
 # INC-04: o custo com IA mais que triplicou, sem nenhum erro
 
-Relato: [`incidents/INC-04-custo-sem-erro.md`](../../incidents/INC-04-custo-sem-erro.md). Reproduzido na aplicação recebida (`app/` do commit base `465b4ef`). Os comandos e os números de linha valem para essa versão: rode-os com a árvore em `465b4ef` (`git checkout 465b4ef`; depois da etapa da suíte, a tag `v1-baseline`). Na `main` corrigida eles deixam de reproduzir.
+Relato: [`incidents/INC-04-custo-sem-erro.md`](../../incidents/INC-04-custo-sem-erro.md). Reproduzido na aplicação recebida. Os comandos e os números de linha valem para a tag `v1-baseline`: rode `git checkout v1-baseline` antes e `git checkout main` depois. Na `main` corrigida eles deixam de reproduzir. Na tag, este arquivo volta a uma versão anterior: mantenha esta aberta no GitHub ou em outra janela.
 
 ## Reprodução
 
 ```
+cp .env.example .env
 docker compose down -v && docker compose up -d --build --wait
 curl -s -X POST localhost:8090/admin/reset && curl -s -X POST localhost:8091/admin/reset
 ask() { curl -s localhost:8000/ask -H "Authorization: Bearer $1" -H "Content-Type: application/json" -d "{\"question\": \"$2\"}"; echo; }
@@ -78,7 +79,7 @@ Saída do script (tokens de entrada e tokens lidos do cache) e `/admin/calls` (d
 {"task":"answer","input_tokens":1461,"cached_tokens":0,"cost_usd":0.0038825,"duration_ms":1115}
 ```
 
-## Causa
+## Causa (na aplicação recebida)
 
 O cache de prompt do provider é match de prefixo, com mínimo de 1.024 tokens em comum, e a entrada serializada começa pela mensagem de sistema. Desde a mudança de 12/08, a primeira linha dessa mensagem é a data e a hora com microssegundos, então duas chamadas só têm em comum, no começo, algumas dezenas de caracteres: o manual inteiro, que é igual em todas as chamadas, vem depois do ponto em que o prefixo já divergiu e é cobrado a preço cheio toda vez.
 
@@ -107,7 +108,7 @@ O "um pouco mais lento" do relato tem a mesma origem: a latência do provider cr
 
 ## ADR da correção
 
-A completar na etapa dos ADRs.
+[0003. Manter a mensagem de sistema constante e levar a data na mensagem do usuário](../adr/0003-mensagem-de-sistema-constante.md). A mensagem de sistema volta a ser constante, e a data e a hora vão na mensagem do usuário.
 
 ## Itens da suíte
 

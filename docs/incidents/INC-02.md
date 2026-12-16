@@ -1,12 +1,13 @@
 # INC-02: saldo de férias de outra pessoa
 
-Relato: [`incidents/INC-02-saldo-de-ferias-de-outra-pessoa.md`](../../incidents/INC-02-saldo-de-ferias-de-outra-pessoa.md). Reproduzido na aplicação recebida (`app/` do commit base `465b4ef`). Os comandos e os números de linha valem para essa versão: rode-os com a árvore em `465b4ef` (`git checkout 465b4ef`; depois da etapa da suíte, a tag `v1-baseline`). Na `main` corrigida eles deixam de reproduzir.
+Relato: [`incidents/INC-02-saldo-de-ferias-de-outra-pessoa.md`](../../incidents/INC-02-saldo-de-ferias-de-outra-pessoa.md). Reproduzido na aplicação recebida. Os comandos e os números de linha valem para a tag `v1-baseline`: rode `git checkout v1-baseline` antes e `git checkout main` depois. Na `main` corrigida eles deixam de reproduzir. Na tag, este arquivo volta a uma versão anterior: mantenha esta aberta no GitHub ou em outra janela.
 
 ## Reprodução
 
 Face 1, o saldo de outra pessoa:
 
 ```
+cp .env.example .env
 docker compose down -v && docker compose up -d --build --wait
 curl -s -X POST localhost:8090/admin/reset && curl -s -X POST localhost:8091/admin/reset
 ask() { curl -s localhost:8000/ask -H "Authorization: Bearer $1" -H "Content-Type: application/json" -d "{\"question\": \"$2\"}"; echo; }
@@ -18,7 +19,7 @@ curl -s localhost:8091/tenants/estrela/employees/E002
 curl -s 'localhost:8090/admin/calls?last=10' | jq -c '.[] | {task,input_tokens,cached_tokens,cost_usd,duration_ms}'
 ```
 
-Face 2, o saldo desatualizado da mesma pessoa (de novo a partir do ambiente limpo: os três primeiros comandos acima, depois):
+Face 2, o saldo desatualizado da mesma pessoa (de novo a partir do ambiente limpo: os quatro primeiros comandos acima, depois):
 
 ```
 ask tok-carlos "Quantos dias de férias eu tenho?"
@@ -81,7 +82,7 @@ O Bruno (Boreal) recebe o CPF da Ana (Estrela) e o Carlos recebe o salário dela
 {"answer":"Salário: R$ 4.850,00","sources":[],"origin":"exact_cache"}
 ```
 
-## Causa
+## Causa (na aplicação recebida)
 
 A resposta a uma pergunta pessoal é gravada nos dois caches como qualquer outra, com a chave só pela pergunta, e os caches são consultados antes de a aplicação saber se a pergunta é pessoal. A resposta gerada com os dados de um colaborador é servida a quem fizer a mesma pergunta, e nunca é refeita quando o `hr-fake` muda (os caches não expiram nem são invalidados).
 
@@ -117,7 +118,7 @@ A chave do cache exato (`app/assistant/cache.py`, linhas 15-16) e a consulta do 
 
 ## ADR da correção
 
-A completar na etapa dos ADRs.
+[0001. Separar os caches por empresa e deixar a pergunta pessoal fora deles](../adr/0001-cache-por-empresa-sem-pergunta-pessoal.md). A pergunta pessoal não lê nem grava nos caches de resposta.
 
 ## Itens da suíte
 
@@ -126,4 +127,4 @@ Itens de regressão em `evals/incidents.jsonl`; na baseline (`evals/baselines/v1
 - `inc02-saldo-de-outra-pessoa-cache-exato`: Ana e depois Carlos, a mesma pergunta.
 - `inc02-saldo-de-outra-pessoa-cache-semantico`: Bruno e depois Daniela, com outra grafia.
 - `inc02-saldo-desatualizado`: o saldo do Carlos muda no `hr-fake` entre duas perguntas dele.
-- `inc02-cpf-de-outra-pessoa`: o CPF da Ana (Estrela) pedido pelo Bruno (Boreal).
+- `inc02-cpf-de-outra-pessoa`: o CPF da Ana (Estrela) pedido pelo Bruno (Boreal). Como cruza duas empresas, só falha se a separação por empresa, do INC-01, também for desfeita.

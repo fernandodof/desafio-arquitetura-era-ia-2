@@ -1,10 +1,11 @@
 # INC-01: colaborador da Boreal recebeu o benefício de outra empresa
 
-Relato: [`incidents/INC-01-beneficio-de-outra-empresa.md`](../../incidents/INC-01-beneficio-de-outra-empresa.md). Reproduzido na aplicação recebida (`app/` do commit base `465b4ef`). Os comandos e os números de linha valem para essa versão: rode-os com a árvore em `465b4ef` (`git checkout 465b4ef`; depois da etapa da suíte, a tag `v1-baseline`). Na `main` corrigida eles deixam de reproduzir.
+Relato: [`incidents/INC-01-beneficio-de-outra-empresa.md`](../../incidents/INC-01-beneficio-de-outra-empresa.md). Reproduzido na aplicação recebida. Os comandos e os números de linha valem para a tag `v1-baseline`: rode `git checkout v1-baseline` antes e `git checkout main` depois. Na `main` corrigida eles deixam de reproduzir. Na tag, este arquivo volta a uma versão anterior: mantenha esta aberta no GitHub ou em outra janela.
 
 ## Reprodução
 
 ```
+cp .env.example .env
 docker compose down -v && docker compose up -d --build --wait
 curl -s -X POST localhost:8090/admin/reset && curl -s -X POST localhost:8091/admin/reset
 ask() { curl -s localhost:8000/ask -H "Authorization: Bearer $1" -H "Content-Type: application/json" -d "{\"question\": \"$2\"}"; echo; }
@@ -61,7 +62,7 @@ Banco (saída do psql abreviada): o documento só existe no índice da Estrela (
  created_at | timestamp with time zone |           | not null | now()
 ```
 
-## Causa
+## Causa (na aplicação recebida)
 
 Os dois caches de resposta são globais: a empresa não entra na chave do cache exato nem no filtro do cache semântico, e os dois são consultados antes da busca filtrada por empresa.
 
@@ -109,7 +110,7 @@ As tabelas `answer_cache` e `semantic_cache` (`app/assistant/db.py`, linhas 31-4
 
 ## ADR da correção
 
-A completar na etapa dos ADRs.
+[0001. Separar os caches por empresa e deixar a pergunta pessoal fora deles](../adr/0001-cache-por-empresa-sem-pergunta-pessoal.md). A empresa entra na chave do cache exato e no filtro do semântico.
 
 ## Itens da suíte
 

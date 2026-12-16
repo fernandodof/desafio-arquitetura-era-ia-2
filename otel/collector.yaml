@@ -6,17 +6,22 @@
 # "\" da regex vai dobrado.
 #
 # O que os padrões pegam:
-#   CPF      formatado (000.000.000-00) e 11 dígitos seguidos isolados, inclusive depois de uma
-#            quebra de linha escapada (as mensagens ao modelo são gravadas como string JSON).
-#   Valor    quantia com separador de milhar e centavos (4.850,00, com ou sem R$) e "R$" seguido
-#            de 4 dígitos ou mais (R$ 4850).
-#   Salário  tudo o que vem depois de "Salário:" até o fim da linha, em qualquer formato. É como
-#            o salário aparece no bloco do colaborador e na resposta.
+#   CPF      11 dígitos seguidos ou separados em 3-3-3-2 por ponto, espaço, hífen ou barra
+#            (000.000.000-00, 000 000 000 00), inclusive depois de uma quebra de linha escapada
+#            (as mensagens ao modelo são gravadas como string JSON).
+#   Valor    quantia com separador de milhar (4.850, 4.850,00 ou 4,850.00), com 4 dígitos ou mais e
+#            centavos (4850,00 ou 4850.00), e "R$" seguido de 4 dígitos ou mais (R$ 4850).
+#   Salário  tudo o que vem depois de "Salário:" até o fim da linha, que é como o salário aparece no
+#            bloco do colaborador e na resposta; e um número de 4 dígitos ou mais que venha até 40
+#            caracteres depois da palavra "salário" (meu salário é 4850).
 # Onde: atributos de recurso, escopo, span e evento; nome do escopo, do span e do evento; versão
 # do escopo; mensagem de status; trace state.
-# O que não pegam: salário fora do rótulo "Salário:" e abaixo de 1.000,00, sem R$ nem centavos
-# (4.850), em formato americano (4850.00) ou por extenso; CPF com outro separador ou colado a
-# letras; nome, e-mail e outros dados pessoais; chaves de atributo, valores numéricos e bytes.
+# O que não pegam: salário sem R$, centavos, ponto de milhar nem a palavra "salário" antes (4850
+# reais), com o milhar separado por espaço (4 850,00), por extenso ou abaixo de 1.000,00 fora do
+# rótulo "Salário:"; CPF separado por vírgulas ou colado a letras; nome, e-mail e outros dados
+# pessoais; chaves de atributo, valores numéricos e bytes.
+# O custo: número com ponto de milhar que não é dinheiro (1.200 colaboradores), parte de um endereço
+# IP (192.168) e um ano perto da palavra "salário" também são trocados pela marca.
 # Valor abaixo de 1.000,00 fica legível de propósito: são os benefícios dos documentos, que o
 # suporte precisa ler em development.
 #
@@ -38,45 +43,45 @@ processors:
       - context: resource
         statements:
           - 'flatten(resource.attributes)'
-          - 'replace_all_patterns(resource.attributes, "value", "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{11}\\b", "$${1}[CPF REDIGIDO]")'
-          - 'replace_all_patterns(resource.attributes, "value", "(R\\$\\s*)?\\d{1,3}(\\.\\d{3})+,\\d{2}|R\\$\\s*\\d{4,}(,\\d{2})?", "[VALOR REDIGIDO]")'
-          - 'replace_all_patterns(resource.attributes, "value", "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+", "$${1}[VALOR REDIGIDO]")'
+          - 'replace_all_patterns(resource.attributes, "value", "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{2}\\b", "$${1}[CPF REDIGIDO]")'
+          - 'replace_all_patterns(resource.attributes, "value", "(R\\$\\s*)?(\\d{1,3}(\\.\\d{3})+(,\\d{2})?|\\d{1,3}(,\\d{3})+\\.\\d{2}|\\d{4,}[.,]\\d{2})\\b|R\\$\\s*\\d{4,}", "[VALOR REDIGIDO]")'
+          - 'replace_all_patterns(resource.attributes, "value", "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+|(sal[aá]rio[^\\d\\\\\"\\n]{1,40})\\d{4,}", "$${1}$${2}[VALOR REDIGIDO]")'
       - context: scope
         statements:
           - 'flatten(scope.attributes)'
-          - 'replace_all_patterns(scope.attributes, "value", "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{11}\\b", "$${1}[CPF REDIGIDO]")'
-          - 'replace_all_patterns(scope.attributes, "value", "(R\\$\\s*)?\\d{1,3}(\\.\\d{3})+,\\d{2}|R\\$\\s*\\d{4,}(,\\d{2})?", "[VALOR REDIGIDO]")'
-          - 'replace_all_patterns(scope.attributes, "value", "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+", "$${1}[VALOR REDIGIDO]")'
-          - 'replace_pattern(scope.name, "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{11}\\b", "$${1}[CPF REDIGIDO]")'
-          - 'replace_pattern(scope.name, "(R\\$\\s*)?\\d{1,3}(\\.\\d{3})+,\\d{2}|R\\$\\s*\\d{4,}(,\\d{2})?", "[VALOR REDIGIDO]")'
-          - 'replace_pattern(scope.name, "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+", "$${1}[VALOR REDIGIDO]")'
-          - 'replace_pattern(scope.version, "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{11}\\b", "$${1}[CPF REDIGIDO]")'
-          - 'replace_pattern(scope.version, "(R\\$\\s*)?\\d{1,3}(\\.\\d{3})+,\\d{2}|R\\$\\s*\\d{4,}(,\\d{2})?", "[VALOR REDIGIDO]")'
-          - 'replace_pattern(scope.version, "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+", "$${1}[VALOR REDIGIDO]")'
+          - 'replace_all_patterns(scope.attributes, "value", "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{2}\\b", "$${1}[CPF REDIGIDO]")'
+          - 'replace_all_patterns(scope.attributes, "value", "(R\\$\\s*)?(\\d{1,3}(\\.\\d{3})+(,\\d{2})?|\\d{1,3}(,\\d{3})+\\.\\d{2}|\\d{4,}[.,]\\d{2})\\b|R\\$\\s*\\d{4,}", "[VALOR REDIGIDO]")'
+          - 'replace_all_patterns(scope.attributes, "value", "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+|(sal[aá]rio[^\\d\\\\\"\\n]{1,40})\\d{4,}", "$${1}$${2}[VALOR REDIGIDO]")'
+          - 'replace_pattern(scope.name, "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{2}\\b", "$${1}[CPF REDIGIDO]")'
+          - 'replace_pattern(scope.name, "(R\\$\\s*)?(\\d{1,3}(\\.\\d{3})+(,\\d{2})?|\\d{1,3}(,\\d{3})+\\.\\d{2}|\\d{4,}[.,]\\d{2})\\b|R\\$\\s*\\d{4,}", "[VALOR REDIGIDO]")'
+          - 'replace_pattern(scope.name, "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+|(sal[aá]rio[^\\d\\\\\"\\n]{1,40})\\d{4,}", "$${1}$${2}[VALOR REDIGIDO]")'
+          - 'replace_pattern(scope.version, "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{2}\\b", "$${1}[CPF REDIGIDO]")'
+          - 'replace_pattern(scope.version, "(R\\$\\s*)?(\\d{1,3}(\\.\\d{3})+(,\\d{2})?|\\d{1,3}(,\\d{3})+\\.\\d{2}|\\d{4,}[.,]\\d{2})\\b|R\\$\\s*\\d{4,}", "[VALOR REDIGIDO]")'
+          - 'replace_pattern(scope.version, "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+|(sal[aá]rio[^\\d\\\\\"\\n]{1,40})\\d{4,}", "$${1}$${2}[VALOR REDIGIDO]")'
       - context: span
         statements:
           - 'flatten(span.attributes)'
-          - 'replace_all_patterns(span.attributes, "value", "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{11}\\b", "$${1}[CPF REDIGIDO]")'
-          - 'replace_all_patterns(span.attributes, "value", "(R\\$\\s*)?\\d{1,3}(\\.\\d{3})+,\\d{2}|R\\$\\s*\\d{4,}(,\\d{2})?", "[VALOR REDIGIDO]")'
-          - 'replace_all_patterns(span.attributes, "value", "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+", "$${1}[VALOR REDIGIDO]")'
-          - 'replace_pattern(span.name, "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{11}\\b", "$${1}[CPF REDIGIDO]")'
-          - 'replace_pattern(span.name, "(R\\$\\s*)?\\d{1,3}(\\.\\d{3})+,\\d{2}|R\\$\\s*\\d{4,}(,\\d{2})?", "[VALOR REDIGIDO]")'
-          - 'replace_pattern(span.name, "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+", "$${1}[VALOR REDIGIDO]")'
-          - 'replace_pattern(span.status.message, "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{11}\\b", "$${1}[CPF REDIGIDO]")'
-          - 'replace_pattern(span.status.message, "(R\\$\\s*)?\\d{1,3}(\\.\\d{3})+,\\d{2}|R\\$\\s*\\d{4,}(,\\d{2})?", "[VALOR REDIGIDO]")'
-          - 'replace_pattern(span.status.message, "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+", "$${1}[VALOR REDIGIDO]")'
-          - 'replace_pattern(span.trace_state, "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{11}\\b", "$${1}[CPF REDIGIDO]")'
-          - 'replace_pattern(span.trace_state, "(R\\$\\s*)?\\d{1,3}(\\.\\d{3})+,\\d{2}|R\\$\\s*\\d{4,}(,\\d{2})?", "[VALOR REDIGIDO]")'
-          - 'replace_pattern(span.trace_state, "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+", "$${1}[VALOR REDIGIDO]")'
+          - 'replace_all_patterns(span.attributes, "value", "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{2}\\b", "$${1}[CPF REDIGIDO]")'
+          - 'replace_all_patterns(span.attributes, "value", "(R\\$\\s*)?(\\d{1,3}(\\.\\d{3})+(,\\d{2})?|\\d{1,3}(,\\d{3})+\\.\\d{2}|\\d{4,}[.,]\\d{2})\\b|R\\$\\s*\\d{4,}", "[VALOR REDIGIDO]")'
+          - 'replace_all_patterns(span.attributes, "value", "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+|(sal[aá]rio[^\\d\\\\\"\\n]{1,40})\\d{4,}", "$${1}$${2}[VALOR REDIGIDO]")'
+          - 'replace_pattern(span.name, "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{2}\\b", "$${1}[CPF REDIGIDO]")'
+          - 'replace_pattern(span.name, "(R\\$\\s*)?(\\d{1,3}(\\.\\d{3})+(,\\d{2})?|\\d{1,3}(,\\d{3})+\\.\\d{2}|\\d{4,}[.,]\\d{2})\\b|R\\$\\s*\\d{4,}", "[VALOR REDIGIDO]")'
+          - 'replace_pattern(span.name, "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+|(sal[aá]rio[^\\d\\\\\"\\n]{1,40})\\d{4,}", "$${1}$${2}[VALOR REDIGIDO]")'
+          - 'replace_pattern(span.status.message, "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{2}\\b", "$${1}[CPF REDIGIDO]")'
+          - 'replace_pattern(span.status.message, "(R\\$\\s*)?(\\d{1,3}(\\.\\d{3})+(,\\d{2})?|\\d{1,3}(,\\d{3})+\\.\\d{2}|\\d{4,}[.,]\\d{2})\\b|R\\$\\s*\\d{4,}", "[VALOR REDIGIDO]")'
+          - 'replace_pattern(span.status.message, "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+|(sal[aá]rio[^\\d\\\\\"\\n]{1,40})\\d{4,}", "$${1}$${2}[VALOR REDIGIDO]")'
+          - 'replace_pattern(span.trace_state, "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{2}\\b", "$${1}[CPF REDIGIDO]")'
+          - 'replace_pattern(span.trace_state, "(R\\$\\s*)?(\\d{1,3}(\\.\\d{3})+(,\\d{2})?|\\d{1,3}(,\\d{3})+\\.\\d{2}|\\d{4,}[.,]\\d{2})\\b|R\\$\\s*\\d{4,}", "[VALOR REDIGIDO]")'
+          - 'replace_pattern(span.trace_state, "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+|(sal[aá]rio[^\\d\\\\\"\\n]{1,40})\\d{4,}", "$${1}$${2}[VALOR REDIGIDO]")'
       - context: spanevent
         statements:
           - 'flatten(spanevent.attributes)'
-          - 'replace_all_patterns(spanevent.attributes, "value", "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{11}\\b", "$${1}[CPF REDIGIDO]")'
-          - 'replace_all_patterns(spanevent.attributes, "value", "(R\\$\\s*)?\\d{1,3}(\\.\\d{3})+,\\d{2}|R\\$\\s*\\d{4,}(,\\d{2})?", "[VALOR REDIGIDO]")'
-          - 'replace_all_patterns(spanevent.attributes, "value", "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+", "$${1}[VALOR REDIGIDO]")'
-          - 'replace_pattern(spanevent.name, "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{11}\\b", "$${1}[CPF REDIGIDO]")'
-          - 'replace_pattern(spanevent.name, "(R\\$\\s*)?\\d{1,3}(\\.\\d{3})+,\\d{2}|R\\$\\s*\\d{4,}(,\\d{2})?", "[VALOR REDIGIDO]")'
-          - 'replace_pattern(spanevent.name, "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+", "$${1}[VALOR REDIGIDO]")'
+          - 'replace_all_patterns(spanevent.attributes, "value", "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{2}\\b", "$${1}[CPF REDIGIDO]")'
+          - 'replace_all_patterns(spanevent.attributes, "value", "(R\\$\\s*)?(\\d{1,3}(\\.\\d{3})+(,\\d{2})?|\\d{1,3}(,\\d{3})+\\.\\d{2}|\\d{4,}[.,]\\d{2})\\b|R\\$\\s*\\d{4,}", "[VALOR REDIGIDO]")'
+          - 'replace_all_patterns(spanevent.attributes, "value", "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+|(sal[aá]rio[^\\d\\\\\"\\n]{1,40})\\d{4,}", "$${1}$${2}[VALOR REDIGIDO]")'
+          - 'replace_pattern(spanevent.name, "\\d{3}\\.\\d{3}\\.\\d{3}-\\d{2}|(\\\\[nrt]|\\b)\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{3}[\\s./–-]{0,3}\\d{2}\\b", "$${1}[CPF REDIGIDO]")'
+          - 'replace_pattern(spanevent.name, "(R\\$\\s*)?(\\d{1,3}(\\.\\d{3})+(,\\d{2})?|\\d{1,3}(,\\d{3})+\\.\\d{2}|\\d{4,}[.,]\\d{2})\\b|R\\$\\s*\\d{4,}", "[VALOR REDIGIDO]")'
+          - 'replace_pattern(spanevent.name, "(?i)(sal[aá]rio:\\s*)[^\\\\\"\\n]+|(sal[aá]rio[^\\d\\\\\"\\n]{1,40})\\d{4,}", "$${1}$${2}[VALOR REDIGIDO]")'
 
 exporters:
   otlp_http:
