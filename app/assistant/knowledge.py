@@ -109,7 +109,7 @@ def reindex(conn: psycopg.Connection, tenant_id: str) -> dict:
         if reason:
             withheld[doc_id] = reason
         # doc_id e título voltam nas fontes. O título retido dá lugar ao doc_id; o doc_id não tem substituto.
-        title = guard.clean(" ".join(title.split())) or doc_id
+        title = guard.clean(" ".join(title.split())).strip() or doc_id
         pieces = [] if guard.violation(doc_id) else chunk(title, content)
         if indexed.get(doc_id, []) == [(title, piece) for piece in pieces]:
             summary["unchanged"].append(doc_id)
