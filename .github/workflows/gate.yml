@@ -1,0 +1,42 @@
+name: gate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Regras do gate, com relatórios plantados
+        run: python3 evals/test_gate.py
+
+      - name: Sobe o ambiente
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait --wait-timeout 300
+
+      - name: Gate
+        run: python3 evals/gate.py
+
+      - name: Logs dos containers
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail 200
+
+      - name: Relatório
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: relatorio-do-gate
+          path: evals/reports/
+          if-no-files-found: warn

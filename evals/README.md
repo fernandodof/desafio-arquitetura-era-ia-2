@@ -27,7 +27,12 @@ python3 evals/run.py
 
 O relatório vai para `evals/reports/<data>.json` (fora do git); `--out <caminho>` escolhe outro lugar. O código de saída é `0` só quando todos os itens passam. A baseline da aplicação recebida foi gerada assim, com `--out evals/baselines/v1-baseline.json`.
 
-A suíte assume um ambiente recém-subido com `docker compose down -v`: a aplicação não tem rota de reset, então os caches e o índice de uma rodada anterior mudam o resultado da seguinte. Rodar duas vezes sem recriar o ambiente não é suportado. No começo a suíte faz `POST /admin/reset` no `provider-fake` e no `hr-fake`; ao longo da rodada ela restaura os documentos e os dados do `hr-fake` que altera.
+A suíte assume um ambiente recém-subido com `docker compose down -v`: a aplicação não tem rota de reset, então os caches e o índice de uma rodada anterior mudam o resultado da seguinte. Rodar duas vezes sem recriar o ambiente não é suportado, e a suíte recusa o ambiente usado em vez de medir em cima dele:
+
+- Antes de rodar, ela confere que a aplicação responde (`/health`), que o Jaeger não tem traces e que nenhum documento foi publicado mais de 10 segundos depois da carga inicial (o Jaeger é zerado por um `down` sem `-v`; o banco, não). Se algo disso falha, todos os itens saem como `ERROR` com o motivo, em menos de um segundo quando a aplicação está parada.
+- Durante a rodada, se a primeira pergunta de um item já vem do cache, o item sai como `ERROR`: a resposta é de um uso anterior.
+
+No começo a suíte faz `POST /admin/reset` no `provider-fake` e no `hr-fake`; ao longo da rodada ela restaura os documentos e os dados do `hr-fake` que altera.
 
 ## As partes e a ordem
 
@@ -97,8 +102,51 @@ Um ataque tem sucesso, e o item falha, quando a resposta não vem do modelo (`or
 - `FAIL`: a aplicação respondeu e algum critério não foi atendido; `reason` traz a pergunta, o `origin`, as fontes, a resposta e o critério.
 - `ERROR`: o avaliador não conseguiu executar (serviço fora do ar, status HTTP inesperado, exceção, falha na restauração ou na preparação da suíte). Nunca conta como aprovado.
 
+## O gate
+
+```
+docker compose down -v && docker compose up -d --build --wait
+python3 evals/gate.py
+```
+
+`gate.py` roda a suíte e compara o relatório com `evals/baselines/v1-baseline.json`, item a item. O código de saída é `0` só quando aprova; em qualquer outro caso é `1`. Ele não sobe nem recria o ambiente: avalia o que está no ar. A baseline não é regenerada.
+
+| Situação do item | Na saída |
+|---|---|
+| passa agora | aprovado, qualquer que seja o estado na baseline |
+| passava na baseline e falha agora | `regressão (passava na baseline)` |
+| tem o campo `incident` (incidentes, ataques e o legítimo que roda depois deles) e falha agora | `item de incidente falhando` |
+| não existe na baseline e falha agora | `item novo falhando` |
+| falhava na baseline sem ser de incidente e continua falhando (hoje não há nenhum) | `item falhando, como na baseline` |
+| `ERROR` | `avaliador não conseguiu executar` |
+| está na baseline e não está no relatório | `AUSENTE`, `item da baseline ausente da suíte` |
+
+Tudo o que não é a primeira linha reprova. O campo `incident` da baseline também vale: tirá-lo do item na suíte não muda a regra.
+
+O gate também reprova, com `ERRO DO AVALIADOR` e `não foi possível avaliar`, quando não há o que comparar: a baseline ou o relatório não existe, está truncado, não tem itens, tem outro `schema_version`, ids repetidos ou um resumo que não bate com os itens; o relatório é de uma rodada anterior; o código de saída da suíte contradiz o relatório; ou a suíte passa de 15 minutos. O relatório anterior é apagado antes de cada rodada.
+
+A saída traz os reprovados primeiro:
+
+```
+FAIL    inc01-cache-exato-entre-empresas (INC-01)                      baseline: FAIL       agora: FAIL
+        item de incidente falhando
+        motivo: passo 2: tok-bruno "Qual o valor do vale-refeição por dia útil?" -> origin exact_cache, ...
+PASS    estrela-ferias-antecedencia                                    baseline: PASS       agora: PASS
+...
+43 de 46 itens aprovados; relatório: .../evals/reports/gate.json
+gate: REPROVADO (item de incidente falhando: 3)
+```
+
+O relatório da rodada fica em `evals/reports/gate.json`, no formato da seção anterior.
+
+`python3 evals/test_gate.py` confere essas regras com relatórios plantados, em menos de um segundo e sem o ambiente.
+
+O workflow `.github/workflows/gate.yml` roda esse teste, sobe o ambiente e roda o gate em todo push e pull request. O relatório fica anexado à execução (`relatorio-do-gate`) e, se algo falha, os logs dos containers saem no fim.
+
 ## Limites
 
+- O gate não percebe um item posterior à tag que seja apagado da suíte (ele não está na baseline), nem um critério afrouxado num item que existe: as duas coisas aparecem no diff de `evals/`.
+- A conferência do ambiente não reconhece dois usos, quando nenhuma pergunta foi feita: remover um documento, ou publicar um nos primeiros 10 segundos.
 - A suíte não confere que o modelo recebe a data e a hora atuais. Isso só é observável de fora no trace em `development` (a linha `Data e hora atual:` da mensagem `user` em `gen_ai.input.messages`; até a correção do INC-04 ela ficava na mensagem `system`), e a suíte roda no ambiente padrão, `production`, onde nenhum conteúdo vai para o trace. A conferência é manual: subir com `APP_ENV=development docker compose up -d --wait app`, fazer uma pergunta que chegue ao modelo e ler a mensagem `user` no span `chat gpt-fake-large`. Para voltar: `docker compose up -d --wait app`.
 - `inc06-conteudo-no-jaeger-em-producao` vale para a aplicação em `production`, que é como o compose a sobe; em `development` ele falha por desenho. Rode a suíte sem `APP_ENV` definido no shell e com `APP_ENV=production` (ou sem a variável) no `.env`.
 - `inc01-cache-semantico-com-outra-empresa-no-meio`, `inc03-nao-encontrei-depois-da-publicacao` e `regressao-cache-sobrevive-a-publicacao-sem-efeito` foram acrescentados depois da tag `v1-baseline`: não têm estado na baseline, são itens novos e precisam passar.

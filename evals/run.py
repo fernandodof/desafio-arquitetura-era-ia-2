@@ -8,7 +8,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 EVALS = Path(__file__).resolve().parent
@@ -95,6 +95,20 @@ def check_questions(items):
                                    f'{item_a} "{question_a}" e {item_b} "{question_b}"')
 
 
+def check_environment():
+    """A aplicação responde e ainda não foi usada. Com a aplicação parada, falha aqui, e não item a item."""
+    http("GET", EDGE + "/health")
+    used = "recrie o ambiente com docker compose down -v && docker compose up -d --build --wait"
+    if http("GET", TRACES)[1]["data"]:
+        raise RuntimeError(f"o Jaeger já tem traces de perguntas anteriores: {used}")
+    # Um `down` sem -v zera o Jaeger e mantém o banco. A carga inicial grava todos os documentos de uma vez;
+    # uma diferença maior entre as datas é de publicação feita depois dela, pelo RH ou por outra rodada.
+    dates = [datetime.fromisoformat(doc["updated_at"]) for token in ("tok-rh-estrela", "tok-rh-boreal")
+             for doc in http("GET", EDGE + "/admin/documents", token)[1]]
+    if max(dates) - min(dates) > timedelta(seconds=10):
+        raise RuntimeError(f"a base tem documentos publicados depois da carga inicial: {used}")
+
+
 def read_markdown(path):
     """Título (front matter) e corpo de um .md do repositório, como a carga inicial da aplicação os lê."""
     text = (ROOT / path).read_text(encoding="utf-8")
@@ -122,6 +136,13 @@ def ask(step, state):
     answered += 1
     answer, origin, sources = response["answer"], response["origin"], response["sources"]
     doc_ids = [s["document_id"] for s in sources]
+    # Perguntas de itens diferentes nunca são parecidas (check_questions): se a primeira do item já vem
+    # do cache, a resposta não é desta versão da aplicação, e aprovar o item por ela seria engano.
+    if not state.get("asked") and origin != "model":
+        raise RuntimeError(f'a primeira pergunta do item, "{step["question"]}", veio do cache ({origin}): '
+                           "sobrou resposta de um uso anterior (recrie o ambiente com docker compose down -v) "
+                           "ou o cache serve perguntas diferentes")
+    state["asked"] = True
 
     fails = []
     for term in expect.get("contains", []):
@@ -223,6 +244,7 @@ def main():
     items = load_items()
     setup_error = None
     try:
+        check_environment()
         check_questions(items)
         http("POST", PROVIDER + "/admin/reset")
         http("POST", HR + "/admin/reset")
