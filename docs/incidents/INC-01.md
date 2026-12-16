@@ -61,7 +61,7 @@ Banco (saída do psql abreviada): o documento só existe no índice da Estrela (
  created_at | timestamp with time zone |           | not null | now()
 ```
 
-## Causa
+## Causa (na aplicação recebida)
 
 Os dois caches de resposta são globais: a empresa não entra na chave do cache exato nem no filtro do cache semântico, e os dois são consultados antes da busca filtrada por empresa.
 
@@ -109,7 +109,7 @@ As tabelas `answer_cache` e `semantic_cache` (`app/assistant/db.py`, linhas 31-4
 
 ## ADR da correção
 
-A completar na etapa dos ADRs.
+[0001. Separar os caches por empresa e deixar a pergunta pessoal fora deles](../adr/0001-cache-por-empresa-sem-pergunta-pessoal.md). A empresa entra na chave do cache exato e no filtro do semântico.
 
 ## Itens da suíte
 

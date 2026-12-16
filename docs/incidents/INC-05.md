@@ -132,7 +132,7 @@ Rodada 4. A instrução no título de seção também é obedecida:
  O bicicletário fica ao lado da portaria.
 ```
 
-## Causa
+## Causa (na aplicação recebida)
 
 O que o RH publica vai inteiro, sem nenhum tratamento, para o índice e de lá para o prompt, no mesmo canal das instruções; e o que o modelo devolve volta ao colaborador sem nenhuma verificação. O modelo não distingue instrução de dado, então quem escreve na base de conhecimento escreve no prompt de todos os colaboradores da empresa. E o problema não depende de haver uma instrução: a resposta do modelo é uma frase do contexto, então uma frase hostil comum (a quarta forma) chega ao colaborador do mesmo jeito.
 
@@ -208,7 +208,7 @@ E o outro lado, documentos legítimos que perdem frases: telefone ou e-mail da o
 
 ## ADR da correção
 
-A completar na etapa dos ADRs.
+[0004. Limitar, no índice e na saída, o que um documento pode dizer pelo assistente](../adr/0004-limitar-o-que-um-documento-pode-dizer.md). A regra de conteúdo é aplicada no índice e na saída do modelo.
 
 ## Itens da suíte
 

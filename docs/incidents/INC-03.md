@@ -94,7 +94,7 @@ Resumo das faces:
 - Documento removido: reproduz na pergunta já feita (cache exato), na pergunta parecida (cache semântico) e na pergunta nova (modelo).
 - Documento alterado: reproduz nas respostas que vêm dos caches, exato e semântico. Não reproduz na pergunta nova: o índice de um documento alterado fica correto.
 
-## Causa
+## Causa (na aplicação recebida)
 
 São duas causas, uma para cada origem da resposta errada.
 
@@ -139,7 +139,7 @@ Resposta vinda dos caches (`origin: exact_cache` ou `semantic_cache`): publicar 
 
 ## ADR da correção
 
-A completar na etapa dos ADRs.
+[0002. Mudar documento, índice e caches numa transação só, por empresa](../adr/0002-invalidar-derivados-na-mesma-transacao.md). Documento, índice e caches da empresa mudam na mesma transação.
 
 ## Itens da suíte
 

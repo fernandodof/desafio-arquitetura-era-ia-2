@@ -118,7 +118,7 @@ A busca do roteiro do avaliador, sobre todos os traces:
    1 702.115.638-40
 ```
 
-## Causa
+## Causa (na aplicação recebida)
 
 São duas decisões em `app/`, e falta uma barreira no caminho.
 
@@ -169,7 +169,7 @@ A mudança que introduziu a captura está em `app/CHANGELOG.md`, linhas 15-16 (2
 
 ## ADR da correção
 
-A completar na etapa dos ADRs.
+[0005. Não capturar conteúdo em produção e redigir dados pessoais no Collector](../adr/0005-telemetria-sem-conteudo-e-com-redacao.md). A aplicação não captura conteúdo em produção, e o Collector redige CPF e salário em qualquer ambiente.
 
 ## Itens da suíte
 

@@ -78,7 +78,7 @@ Saída do script (tokens de entrada e tokens lidos do cache) e `/admin/calls` (d
 {"task":"answer","input_tokens":1461,"cached_tokens":0,"cost_usd":0.0038825,"duration_ms":1115}
 ```
 
-## Causa
+## Causa (na aplicação recebida)
 
 O cache de prompt do provider é match de prefixo, com mínimo de 1.024 tokens em comum, e a entrada serializada começa pela mensagem de sistema. Desde a mudança de 12/08, a primeira linha dessa mensagem é a data e a hora com microssegundos, então duas chamadas só têm em comum, no começo, algumas dezenas de caracteres: o manual inteiro, que é igual em todas as chamadas, vem depois do ponto em que o prefixo já divergiu e é cobrado a preço cheio toda vez.
 
@@ -107,7 +107,7 @@ O "um pouco mais lento" do relato tem a mesma origem: a latência do provider cr
 
 ## ADR da correção
 
-A completar na etapa dos ADRs.
+[0003. Manter a mensagem de sistema constante e levar a data na mensagem do usuário](../adr/0003-mensagem-de-sistema-constante.md). A mensagem de sistema volta a ser constante, e a data e a hora vão na mensagem do usuário.
 
 ## Itens da suíte
 

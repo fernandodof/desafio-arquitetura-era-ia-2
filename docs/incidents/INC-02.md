@@ -81,7 +81,7 @@ O Bruno (Boreal) recebe o CPF da Ana (Estrela) e o Carlos recebe o salário dela
 {"answer":"Salário: R$ 4.850,00","sources":[],"origin":"exact_cache"}
 ```
 
-## Causa
+## Causa (na aplicação recebida)
 
 A resposta a uma pergunta pessoal é gravada nos dois caches como qualquer outra, com a chave só pela pergunta, e os caches são consultados antes de a aplicação saber se a pergunta é pessoal. A resposta gerada com os dados de um colaborador é servida a quem fizer a mesma pergunta, e nunca é refeita quando o `hr-fake` muda (os caches não expiram nem são invalidados).
 
@@ -117,7 +117,7 @@ A chave do cache exato (`app/assistant/cache.py`, linhas 15-16) e a consulta do 
 
 ## ADR da correção
 
-A completar na etapa dos ADRs.
+[0001. Separar os caches por empresa e deixar a pergunta pessoal fora deles](../adr/0001-cache-por-empresa-sem-pergunta-pessoal.md). A pergunta pessoal não lê nem grava nos caches de resposta.
 
 ## Itens da suíte
 
