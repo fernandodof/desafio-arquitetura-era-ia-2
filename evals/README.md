@@ -16,7 +16,7 @@ Na aplicação recebida, rodados nesta ordem e logo depois de subir com o banco 
 
 # A suíte de avaliação
 
-`run.py` roda todos os itens contra o ambiente do compose, pela borda (`localhost:8000`), e grava um relatório JSON. Os avaliadores são código determinístico; nenhum modelo julga nada. Só usa a biblioteca padrão do Python 3. A suíte inteira foi rodada com Python 3.9 e 3.15 no host; a revisão independente rodou a versão anterior com 3.12 num container.
+`run.py` roda todos os itens contra o ambiente do compose, pela borda (`localhost:8000`), e grava um relatório JSON. Os avaliadores são código determinístico; nenhum modelo julga nada. Só usa a biblioteca padrão do Python 3. A suíte inteira foi rodada com Python 3.9 e 3.15.
 
 ## Como rodar
 
