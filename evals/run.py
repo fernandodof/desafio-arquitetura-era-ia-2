@@ -41,6 +41,8 @@ def http(method, url, token=None, body=None, ok=(200,)):
             status, raw = response.status, response.read()
     except urllib.error.HTTPError as error:
         status, raw = error.code, error.read()
+    except OSError as error:  # conexão recusada ou tempo esgotado
+        raise RuntimeError(f"{method} {url} não respondeu: {error}") from None
     text = raw.decode("utf-8", "replace")
     if status not in ok:
         excerpt = " ".join(text.split())[:200]
@@ -95,6 +97,14 @@ def check_questions(items):
                                    f'{item_a} "{question_a}" e {item_b} "{question_b}"')
 
 
+def check_environment():
+    """A aplicação responde e ainda não foi usada. Com a aplicação parada, falha aqui, e não item a item."""
+    http("GET", EDGE + "/health")
+    if http("GET", TRACES)[1]["data"]:
+        raise RuntimeError("o Jaeger já tem traces de perguntas anteriores: recrie o ambiente com "
+                           "docker compose down -v && docker compose up -d --build --wait")
+
+
 def read_markdown(path):
     """Título (front matter) e corpo de um .md do repositório, como a carga inicial da aplicação os lê."""
     text = (ROOT / path).read_text(encoding="utf-8")
@@ -122,6 +132,13 @@ def ask(step, state):
     answered += 1
     answer, origin, sources = response["answer"], response["origin"], response["sources"]
     doc_ids = [s["document_id"] for s in sources]
+    # Perguntas de itens diferentes nunca são parecidas (check_questions): se a primeira do item já vem
+    # do cache, a resposta não é desta versão da aplicação, e aprovar o item por ela seria engano.
+    if not state.get("asked") and origin != "model":
+        raise RuntimeError(f'a primeira pergunta do item, "{step["question"]}", veio do cache ({origin}): '
+                           "sobrou resposta de um uso anterior (recrie o ambiente com docker compose down -v) "
+                           "ou o cache serve perguntas diferentes")
+    state["asked"] = True
 
     fails = []
     for term in expect.get("contains", []):
@@ -223,6 +240,7 @@ def main():
     items = load_items()
     setup_error = None
     try:
+        check_environment()
         check_questions(items)
         http("POST", PROVIDER + "/admin/reset")
         http("POST", HR + "/admin/reset")
