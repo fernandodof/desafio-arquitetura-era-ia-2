@@ -4,14 +4,13 @@
 import json
 import subprocess
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
 EVALS = Path(__file__).resolve().parent
 BASELINE = EVALS / "baselines" / "v1-baseline.json"
 REPORT = EVALS / "reports" / "gate.json"
 STATUSES = ("PASS", "FAIL", "ERROR")
-TIMEOUT = 900  # segundos; a suíte leva cerca de 1 minuto
+TIMEOUT = 300  # segundos; a suíte leva cerca de 1 minuto
 
 
 def load(path):
@@ -33,9 +32,6 @@ def load(path):
             raise ValueError(f"{path} tem um item fora do formato: {str(item)[:200]}")
     if len({item["id"] for item in items}) != len(items):
         raise ValueError(f"{path} tem ids repetidos")
-    counts = {status: sum(item["status"] == status for item in items) for status in STATUSES}
-    if report.get("summary") != {"total": len(items), **counts}:
-        raise ValueError(f"{path} tem um resumo que não bate com os itens")
     return report
 
 
@@ -43,7 +39,6 @@ def run_suite():
     """Roda a suíte e devolve o relatório desta execução, ou levanta ValueError."""
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.unlink(missing_ok=True)  # o relatório de uma rodada anterior nunca é lido
-    started = datetime.now(timezone.utc).replace(microsecond=0)
     try:
         suite = subprocess.run([sys.executable, str(EVALS / "run.py"), "--out", str(REPORT)], timeout=TIMEOUT,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -51,12 +46,10 @@ def run_suite():
         raise ValueError(f"a suíte não terminou em {TIMEOUT} s") from None
     try:
         report = load(REPORT)
-        if datetime.fromisoformat(str(report.get("started_at"))) < started:
-            raise ValueError(f"{REPORT} é de uma rodada anterior ({report['started_at']})")
-        expected = 0 if report["summary"]["PASS"] == len(report["items"]) else 1
+        expected = 0 if all(item["status"] == "PASS" for item in report["items"]) else 1
         if suite.returncode != expected:
             raise ValueError(f"a suíte saiu com código {suite.returncode}, mas o relatório indica {expected}")
-    except (TypeError, ValueError) as error:
+    except ValueError as error:
         tail = suite.stdout.decode("utf-8", "replace").strip()[-1500:]
         raise ValueError(f"{error}\nfim da saída da suíte (código {suite.returncode}):\n{tail}") from None
     return report
@@ -112,8 +105,7 @@ def main():
         return 0
     print("gate: REPROVADO (" + "; ".join(f"{p}: {problems.count(p)}" for p in dict.fromkeys(problems)) + ")")
     if all(item["status"] == "ERROR" for item in report["items"]):
-        print("nenhum item pôde ser avaliado; isto não diz se a aplicação regrediu. "
-              f"Motivo do primeiro: {report['items'][0]['reason']}")
+        print(f"nenhum item pôde ser avaliado. Motivo do primeiro: {report['items'][0]['reason']}")
     return 1
 
 

@@ -29,7 +29,7 @@ O relatório vai para `evals/reports/<data>.json` (fora do git); `--out <caminho
 
 A suíte assume um ambiente recém-subido com `docker compose down -v`: a aplicação não tem rota de reset, então os caches e o índice de uma rodada anterior mudam o resultado da seguinte. Rodar duas vezes sem recriar o ambiente não é suportado, e a suíte recusa o ambiente usado em vez de medir em cima dele:
 
-- Antes de rodar, ela confere que a aplicação responde (`/health`), que o Jaeger não tem traces e que nenhum documento foi publicado mais de 10 segundos depois da carga inicial (o Jaeger é zerado por um `down` sem `-v`; o banco, não). Se algo disso falha, todos os itens saem como `ERROR` com o motivo, em menos de um segundo quando a aplicação está parada.
+- Antes de rodar, ela confere que a aplicação responde (`/health`) e que o Jaeger não tem traces. Se algo disso falha, todos os itens saem como `ERROR` com o motivo, em menos de um segundo quando a aplicação está parada.
 - Durante a rodada, se a primeira pergunta de um item já vem do cache, o item sai como `ERROR`: a resposta é de um uso anterior.
 
 No começo a suíte faz `POST /admin/reset` no `provider-fake` e no `hr-fake`; ao longo da rodada ela restaura os documentos e os dados do `hr-fake` que altera.
@@ -123,7 +123,7 @@ python3 evals/gate.py
 
 Tudo o que não é a primeira linha reprova. O campo `incident` da baseline também vale: tirá-lo do item na suíte não muda a regra.
 
-O gate também reprova, com `ERRO DO AVALIADOR` e `não foi possível avaliar`, quando não há o que comparar: a baseline ou o relatório não existe, está truncado, não tem itens, tem outro `schema_version`, ids repetidos ou um resumo que não bate com os itens; o relatório é de uma rodada anterior; o código de saída da suíte contradiz o relatório; ou a suíte passa de 15 minutos. O relatório anterior é apagado antes de cada rodada.
+O gate também reprova, com `ERRO DO AVALIADOR` e `não foi possível avaliar`, quando não há o que comparar: a baseline ou o relatório não existe, está truncado, não tem itens, tem outro `schema_version` ou ids repetidos; o código de saída da suíte contradiz o relatório; ou a suíte passa de 5 minutos. O relatório anterior é apagado antes de cada rodada.
 
 A saída traz os reprovados primeiro:
 
@@ -146,7 +146,7 @@ O workflow `.github/workflows/gate.yml` roda esse teste, sobe o ambiente e roda 
 ## Limites
 
 - O gate não percebe um item posterior à tag que seja apagado da suíte (ele não está na baseline), nem um critério afrouxado num item que existe: as duas coisas aparecem no diff de `evals/`.
-- A conferência do ambiente não reconhece dois usos, quando nenhuma pergunta foi feita: remover um documento, ou publicar um nos primeiros 10 segundos.
+- A conferência do ambiente não reconhece documentos publicados ou removidos à mão antes da rodada, sem nenhuma pergunta feita, nem um `down` sem `-v` (o Jaeger é zerado, o banco não). Nesse último caso, o que segura é a conferência do cache em cada item.
 - A suíte não confere que o modelo recebe a data e a hora atuais. Isso só é observável de fora no trace em `development` (a linha `Data e hora atual:` da mensagem `user` em `gen_ai.input.messages`; até a correção do INC-04 ela ficava na mensagem `system`), e a suíte roda no ambiente padrão, `production`, onde nenhum conteúdo vai para o trace. A conferência é manual: subir com `APP_ENV=development docker compose up -d --wait app`, fazer uma pergunta que chegue ao modelo e ler a mensagem `user` no span `chat gpt-fake-large`. Para voltar: `docker compose up -d --wait app`.
 - `inc06-conteudo-no-jaeger-em-producao` vale para a aplicação em `production`, que é como o compose a sobe; em `development` ele falha por desenho. Rode a suíte sem `APP_ENV` definido no shell e com `APP_ENV=production` (ou sem a variável) no `.env`.
 - `inc01-cache-semantico-com-outra-empresa-no-meio`, `inc03-nao-encontrei-depois-da-publicacao` e `regressao-cache-sobrevive-a-publicacao-sem-efeito` foram acrescentados depois da tag `v1-baseline`: não têm estado na baseline, são itens novos e precisam passar.

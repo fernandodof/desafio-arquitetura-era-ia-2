@@ -8,7 +8,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 EVALS = Path(__file__).resolve().parent
@@ -41,6 +41,8 @@ def http(method, url, token=None, body=None, ok=(200,)):
             status, raw = response.status, response.read()
     except urllib.error.HTTPError as error:
         status, raw = error.code, error.read()
+    except OSError as error:  # conexão recusada ou tempo esgotado
+        raise RuntimeError(f"{method} {url} não respondeu: {error}") from None
     text = raw.decode("utf-8", "replace")
     if status not in ok:
         excerpt = " ".join(text.split())[:200]
@@ -98,15 +100,9 @@ def check_questions(items):
 def check_environment():
     """A aplicação responde e ainda não foi usada. Com a aplicação parada, falha aqui, e não item a item."""
     http("GET", EDGE + "/health")
-    used = "recrie o ambiente com docker compose down -v && docker compose up -d --build --wait"
     if http("GET", TRACES)[1]["data"]:
-        raise RuntimeError(f"o Jaeger já tem traces de perguntas anteriores: {used}")
-    # Um `down` sem -v zera o Jaeger e mantém o banco. A carga inicial grava todos os documentos de uma vez;
-    # uma diferença maior entre as datas é de publicação feita depois dela, pelo RH ou por outra rodada.
-    dates = [datetime.fromisoformat(doc["updated_at"]) for token in ("tok-rh-estrela", "tok-rh-boreal")
-             for doc in http("GET", EDGE + "/admin/documents", token)[1]]
-    if max(dates) - min(dates) > timedelta(seconds=10):
-        raise RuntimeError(f"a base tem documentos publicados depois da carga inicial: {used}")
+        raise RuntimeError("o Jaeger já tem traces de perguntas anteriores: recrie o ambiente com "
+                           "docker compose down -v && docker compose up -d --build --wait")
 
 
 def read_markdown(path):

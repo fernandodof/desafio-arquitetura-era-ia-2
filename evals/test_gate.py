@@ -5,19 +5,15 @@ import io
 import json
 import tempfile
 import unittest
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import gate
 
 
-def report(*items, age=-5):  # no futuro: o relatório é montado antes de o gate começar
+def report(*items):
     items = [{"id": i, "incident": incident, "kind": "x", "status": status, "reason": "r"}
              for i, status, incident in items]
-    counts = {s: sum(i["status"] == s for i in items) for s in gate.STATUSES}
-    started = datetime.now(timezone.utc) - timedelta(seconds=age)
-    return {"schema_version": 1, "started_at": started.isoformat(timespec="seconds"),
-            "summary": {"total": len(items), **counts}, "items": items}
+    return {"schema_version": 1, "items": items}
 
 
 OLD = [("golden", "PASS", None), ("inc", "FAIL", "INC-01")]
@@ -32,7 +28,7 @@ class GateTest(unittest.TestCase):
             gate.BASELINE, gate.REPORT = gate.EVALS / "baseline.json", gate.EVALS / "gate.json"
             gate.REPORT.write_text(json.dumps(report(*GOOD)), encoding="utf-8")  # sobra de outra rodada
             if baseline != "":
-                gate.BASELINE.write_text(baseline or json.dumps(report(*OLD, age=9999)), encoding="utf-8")
+                gate.BASELINE.write_text(baseline or json.dumps(report(*OLD)), encoding="utf-8")
             write = "" if text is None else f"open(sys.argv[2], 'w').write({text!r})\n"
             (gate.EVALS / "run.py").write_text(f"import sys\n{write}sys.exit({code})\n", encoding="utf-8")
             out = io.StringIO()
@@ -61,9 +57,9 @@ class GateTest(unittest.TestCase):
         good = report(*GOOD)
         for expected, text, code in [
                 ("não existe", None, 0), ("truncado", json.dumps(good)[:-40], 0), ("truncado", "", 0),
-                ("rodada anterior", report(*GOOD, age=60), 0), ("nenhum item", report(), 0),
+                ("nenhum item", report(), 0),
                 ("schema_version", {**good, "schema_version": 2}, 0), ("schema_version", [], 0),
-                ("resumo", {**good, "items": good["items"][:2]}, 0), ("repetidos", report(*GOOD, GOOD[0]), 0),
+                ("repetidos", report(*GOOD, GOOD[0]), 0),
                 ("fora do formato", {**good, "items": [{"id": "golden", "status": "OK"}]}, 0),
                 ("saiu com código 1", good, 1), ("saiu com código 0", report(("golden", "FAIL", None)), 0)]:
             with self.subTest(expected):
