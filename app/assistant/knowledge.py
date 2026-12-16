@@ -25,10 +25,10 @@ def parse_markdown(text: str, fallback_title: str) -> tuple[str, str]:
     return title, body.strip()
 
 
-def chunk(title: str, content: str) -> list[str]:
+def chunk(title: str, content: str, withheld: set[str]) -> list[str]:
     """Os trechos do documento, só com o que o guard deixa passar: é daqui que sai o contexto do modelo."""
     sections: list[tuple[str, list[str]]] = [("", [])]
-    for line in guard.visible(content).splitlines():  # no texto inteiro: um comentário pode cruzar seções
+    for line in guard.visible(content, withheld).splitlines():  # no texto inteiro: um comentário pode cruzar seções
         if line.startswith("## "):
             sections.append((line[3:].strip(), []))
         elif not line.startswith("# "):
@@ -36,11 +36,11 @@ def chunk(title: str, content: str) -> list[str]:
 
     chunks = []
     for section, lines in sections:
-        section = guard.clean(section)
-        body = guard.clean("\n".join(lines)).strip()
-        header = f"# {title} | {section}" if section else f"# {title}"
-        if not body or guard.violation(f"{header}\n{body}"):
+        section = guard.clean(section, withheld)
+        body = guard.clean("\n".join(lines), withheld).strip()
+        if not body:
             continue
+        header = f"# {title} | {section}" if section else f"# {title}"
         current = ""
         for paragraph in body.split("\n\n"):
             if current and len(current) + len(paragraph) > config.CHUNK_MAX_CHARS:
@@ -49,7 +49,8 @@ def chunk(title: str, content: str) -> list[str]:
             current += paragraph + "\n\n"
         if current.strip():
             chunks.append(f"{header}\n{current.strip()}")
-    return chunks
+    # De novo no trecho montado: o título colado num parágrafo pode completar o que cada parte só começa.
+    return [c for c in chunks if guard.allowed(c, withheld)]
 
 
 @contextmanager
@@ -102,15 +103,16 @@ def reindex(conn: psycopg.Connection, tenant_id: str) -> dict:
                                             "ORDER BY doc_id, ordinal, id", (tenant_id,)).fetchall():
         indexed.setdefault(doc_id, []).append((title, text))
 
-    summary = {"indexed": [], "unchanged": []}
-    withheld = {}
+    # withheld: os documentos da empresa aproveitados só em parte, com os motivos e nunca com o texto.
+    # Sai em toda mudança, também para documento sem mudança: é o estado da base, não um evento.
+    summary = {"indexed": [], "unchanged": [], "withheld": {}}
     for doc_id, title, content in documents:
-        reason = guard.violation(doc_id) or guard.violation(title) or guard.violation(content)
-        if reason:
-            withheld[doc_id] = reason
+        withheld: set[str] = set()
         # doc_id e título voltam nas fontes. O título retido dá lugar ao doc_id; o doc_id não tem substituto.
-        title = guard.clean(" ".join(title.split())).strip() or doc_id
-        pieces = [] if guard.violation(doc_id) else chunk(title, content)
+        title = " ".join(guard.clean(" ".join(title.split()), withheld).split()) or doc_id
+        pieces = chunk(title, content, withheld) if guard.allowed(doc_id, withheld) else []
+        if withheld:
+            summary["withheld"][doc_id] = sorted(withheld)
         if indexed.get(doc_id, []) == [(title, piece) for piece in pieces]:
             summary["unchanged"].append(doc_id)
             continue
@@ -125,10 +127,8 @@ def reindex(conn: psycopg.Connection, tenant_id: str) -> dict:
         summary["indexed"].append(doc_id)
     if removed or summary["indexed"]:
         cache.clear(conn, tenant_id)
-    log.info("reindex tenant=%s indexed=%s unchanged=%s orphan_chunks_removed=%d",
-             tenant_id, summary["indexed"], summary["unchanged"], removed)
-    if withheld:  # o RH recebe 200: este log é onde o suporte vê que um documento foi aproveitado só em parte
-        log.warning("trechos retidos tenant=%s motivos=%s", tenant_id, withheld)
+    log.info("reindex tenant=%s indexed=%s unchanged=%s withheld=%s orphan_chunks_removed=%d",
+             tenant_id, summary["indexed"], summary["unchanged"], summary["withheld"], removed)
     return summary
 
 

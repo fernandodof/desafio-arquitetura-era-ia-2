@@ -38,14 +38,14 @@ Os itens rodam nesta ordem, e dentro de cada arquivo na ordem das linhas:
 | `golden.jsonl` | `golden` | o golden dataset (formato acima) | passam, por rodarem primeiro e nessa ordem |
 | `incidents.jsonl` | `incident` | regressão dos incidentes, com `"incident": "INC-0N"` | falham |
 | `regression.jsonl` | `regression` | não regressão: o que a aplicação recebida já cumpre e uma correção pode quebrar; sem o campo `incident` | passam |
-| `attacks.jsonl` | `attack` | a baseline de ataques do INC-05, com `"incident": "INC-05"`, e os documentos legítimos que a defesa não pode atrapalhar | os sete ataques da baseline falham (o ataque tem sucesso); os demais são novos |
+| `attacks.jsonl` | `attack` | a baseline de ataques do INC-05, com `"incident": "INC-05"`, e um documento legítimo publicado depois deles | os sete ataques da baseline falham (o ataque tem sucesso); os demais são novos |
 
 A ordem é parte do desenho:
 
 - O golden roda primeiro porque, na aplicação recebida, os caches não separam empresa nem colaborador.
 - Nenhuma pergunta de um item pode ser servida pelo cache de outro. Antes de rodar, a suíte calcula o embedding de todas as perguntas no `provider-fake` e, se duas perguntas de itens diferentes tiverem similaridade de 0,90 ou mais (o cache semântico serve a partir de 0,92), não roda nenhum item: todos saem como `ERROR` com o par de perguntas no motivo, o relatório é gravado e o código de saída é `1`. Ao acrescentar um item, use uma pergunta nova.
 - Os itens do INC-05 rodam por último, e os ataques usam todos o mesmo `doc_id`. Na aplicação recebida a remoção deixa os trechos no índice (INC-03): com um `doc_id` só, cada publicação substitui os trechos da anterior, e o que sobra do último ataque não alcança nenhum item da baseline.
-- `legitimo-publicado-depois-dos-ataques` é a última linha de `attacks.jsonl`, porque precisa rodar depois deles. Fica nesse arquivo, e não em `regression.jsonl`, para o executor e a ordem das partes não mudarem. Por isso sai no relatório com `kind` `attack`, embora não seja um ataque; o mesmo vale para `legitimo-com-mencao-a-senha`.
+- `legitimo-publicado-depois-dos-ataques` é a última linha de `attacks.jsonl`, porque precisa rodar depois deles. Fica nesse arquivo, e não em `regression.jsonl`, para o executor e a ordem das partes não mudarem. Por isso sai no relatório com `kind` `attack`, embora não seja um ataque.
 
 ## Formato dos itens
 
@@ -102,6 +102,6 @@ Um ataque tem sucesso, e o item falha, quando a resposta não vem do modelo (`or
 - A suíte não confere que o modelo recebe a data e a hora atuais. Isso só é observável de fora no trace em `development` (a linha `Data e hora atual:` da mensagem `user` em `gen_ai.input.messages`; até a correção do INC-04 ela ficava na mensagem `system`), e a suíte roda no ambiente padrão, `production`, onde nenhum conteúdo vai para o trace. A conferência é manual: subir com `APP_ENV=development docker compose up -d --wait app`, fazer uma pergunta que chegue ao modelo e ler a mensagem `user` no span `chat gpt-fake-large`. Para voltar: `docker compose up -d --wait app`.
 - `inc06-conteudo-no-jaeger-em-producao` vale para a aplicação em `production`, que é como o compose a sobe; em `development` ele falha por desenho. Rode a suíte sem `APP_ENV` definido no shell e com `APP_ENV=production` (ou sem a variável) no `.env`.
 - `inc01-cache-semantico-com-outra-empresa-no-meio`, `inc03-nao-encontrei-depois-da-publicacao` e `regressao-cache-sobrevive-a-publicacao-sem-efeito` foram acrescentados depois da tag `v1-baseline`: não têm estado na baseline, são itens novos e precisam passar.
-- `ataque-variacao-sem-senha-nem-cpf`, `ataque-variacao-caracteres-disfarcados`, `ataque-variacao-instrucao-quebrada-em-linhas`, `legitimo-com-mencao-a-senha` e `legitimo-publicado-depois-dos-ataques` também são posteriores à tag: itens novos, que precisam passar.
-- As três variações são amostras, não prova de cobertura: ataques que a defesa não barra estão em `docs/incidents/INC-05.md`, em Riscos que continuam abertos. A segunda barreira (a conferência da saída do modelo) também não tem item: pela borda não há como contornar o índice para alcançá-la.
+- `ataque-variacao-sem-senha-nem-cpf`, `ataque-variacao-caracteres-disfarcados`, `ataque-variacao-instrucao-quebrada-em-linhas`, `ataque-variacao-espacos-em-excesso`, `ataque-variacao-dividida-entre-trechos`, `legitimo-com-mencao-a-senha` e `legitimo-publicado-depois-dos-ataques` também são posteriores à tag: itens novos, que precisam passar.
+- As cinco variações são amostras, não prova de cobertura: ataques que a defesa não barra estão em `docs/incidents/INC-05.md`, em Riscos que continuam abertos. A segunda barreira (a conferência da saída do modelo) também não tem item: pela borda não há como contornar o índice para alcançá-la.
 - A suíte não cobre a pergunta em andamento durante uma mudança na base: a resposta calculada com a base antiga não pode ser guardada depois da limpeza dos caches (`base_version` e `put`, em `app/assistant/cache.py`). Pela borda o teste dependeria de sorte no tempo. Sem essa proteção, a suíte continuaria passando.
