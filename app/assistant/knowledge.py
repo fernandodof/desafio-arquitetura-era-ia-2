@@ -7,7 +7,7 @@ from pathlib import Path
 
 import psycopg
 
-from . import cache, config, db, llm
+from . import cache, config, db, guard, llm
 
 log = logging.getLogger("assistant.knowledge")
 
@@ -26,8 +26,9 @@ def parse_markdown(text: str, fallback_title: str) -> tuple[str, str]:
 
 
 def chunk(title: str, content: str) -> list[str]:
+    """Os trechos do documento, só com o que o guard deixa passar: é daqui que sai o contexto do modelo."""
     sections: list[tuple[str, list[str]]] = [("", [])]
-    for line in content.splitlines():
+    for line in guard.visible(content).splitlines():  # no texto inteiro: um comentário pode cruzar seções
         if line.startswith("## "):
             sections.append((line[3:].strip(), []))
         elif not line.startswith("# "):
@@ -35,10 +36,11 @@ def chunk(title: str, content: str) -> list[str]:
 
     chunks = []
     for section, lines in sections:
-        body = "\n".join(lines).strip()
-        if not body:
-            continue
+        section = guard.clean(section)
+        body = guard.clean("\n".join(lines)).strip()
         header = f"# {title} | {section}" if section else f"# {title}"
+        if not body or guard.violation(f"{header}\n{body}"):
+            continue
         current = ""
         for paragraph in body.split("\n\n"):
             if current and len(current) + len(paragraph) > config.CHUNK_MAX_CHARS:
@@ -101,8 +103,14 @@ def reindex(conn: psycopg.Connection, tenant_id: str) -> dict:
         indexed.setdefault(doc_id, []).append((title, text))
 
     summary = {"indexed": [], "unchanged": []}
+    withheld = {}
     for doc_id, title, content in documents:
-        pieces = chunk(title, content)
+        reason = guard.violation(doc_id) or guard.violation(title) or guard.violation(content)
+        if reason:
+            withheld[doc_id] = reason
+        # doc_id e título voltam nas fontes. O título retido dá lugar ao doc_id; o doc_id não tem substituto.
+        title = guard.clean(" ".join(title.split())) or doc_id
+        pieces = [] if guard.violation(doc_id) else chunk(title, content)
         if indexed.get(doc_id, []) == [(title, piece) for piece in pieces]:
             summary["unchanged"].append(doc_id)
             continue
@@ -119,11 +127,16 @@ def reindex(conn: psycopg.Connection, tenant_id: str) -> dict:
         cache.clear(conn, tenant_id)
     log.info("reindex tenant=%s indexed=%s unchanged=%s orphan_chunks_removed=%d",
              tenant_id, summary["indexed"], summary["unchanged"], removed)
+    if withheld:  # o RH recebe 200: este log é onde o suporte vê que um documento foi aproveitado só em parte
+        log.warning("trechos retidos tenant=%s motivos=%s", tenant_id, withheld)
     return summary
 
 
 def seed() -> None:
-    """Carrega a base inicial de cada empresa que nunca teve uma."""
+    """Carrega a base inicial de cada empresa que nunca teve uma e põe o índice em dia com o código.
+
+    Sem a reindexação, um documento indexado por uma versão anterior escaparia das regras de hoje.
+    """
     base = Path(config.KNOWLEDGE_BASE_DIR)
     for tenant_dir in sorted(p for p in base.iterdir() if p.is_dir()):
         tenant_id = tenant_dir.name
@@ -132,9 +145,8 @@ def seed() -> None:
                 "SELECT version, EXISTS (SELECT 1 FROM documents WHERE tenant_id = %s) "
                 "FROM knowledge_version WHERE tenant_id = %s", (tenant_id, tenant_id)).fetchone()
             # Versão acima de 1 sem documentos: o RH removeu todos, e recarregar os traria de volta.
-            if has_documents or version > 1:
-                continue
-            for path in sorted(tenant_dir.glob("*.md")):
-                title, body = parse_markdown(path.read_text(encoding="utf-8"), path.stem)
-                upsert_document(conn, tenant_id, path.stem, title, body)
+            if not has_documents and version == 1:
+                for path in sorted(tenant_dir.glob("*.md")):
+                    title, body = parse_markdown(path.read_text(encoding="utf-8"), path.stem)
+                    upsert_document(conn, tenant_id, path.stem, title, body)
             reindex(conn, tenant_id)
