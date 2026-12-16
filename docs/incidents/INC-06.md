@@ -1,10 +1,11 @@
 # INC-06: CPF e salário na telemetria
 
-Relato: [`incidents/INC-06-dados-pessoais-na-telemetria.md`](../../incidents/INC-06-dados-pessoais-na-telemetria.md). Reproduzido na aplicação recebida (`app/` do commit base `465b4ef`). Os comandos e os números de linha valem para essa versão: rode-os com a árvore em `465b4ef` (`git checkout 465b4ef`; depois da etapa da suíte, a tag `v1-baseline`). Na `main` corrigida eles deixam de reproduzir.
+Relato: [`incidents/INC-06-dados-pessoais-na-telemetria.md`](../../incidents/INC-06-dados-pessoais-na-telemetria.md). Reproduzido na aplicação recebida. Os comandos e os números de linha valem para a tag `v1-baseline`: rode `git checkout v1-baseline` antes e `git checkout main` depois. Na `main` corrigida eles deixam de reproduzir. Na tag, este arquivo volta a uma versão anterior: mantenha esta aberta no GitHub ou em outra janela.
 
 ## Reprodução
 
 ```
+cp .env.example .env
 docker compose down -v && docker compose up -d --build --wait
 curl -s -X POST localhost:8090/admin/reset && curl -s -X POST localhost:8091/admin/reset
 ask() { curl -s localhost:8000/ask -H "Authorization: Bearer $1" -H "Content-Type: application/json" -d "{\"question\": \"$2\"}"; echo; }

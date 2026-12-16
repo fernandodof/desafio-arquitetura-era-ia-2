@@ -23,7 +23,7 @@ A opção 2, com regra estrita: qualquer item que não passe reprova (`compare`,
 
 - A baseline (`evals/baselines/v1-baseline.json`) diz como o item estava antes e dá nome ao problema: regressão, item de incidente falhando ou item novo falhando. Ela não é regenerada.
 - Item da baseline que sumiu da suíte reprova.
-- `ERROR` (serviço fora do ar, status inesperado, relatório ilegível) reprova, sempre separado de "a aplicação errou".
+- `ERROR` num item (serviço fora do ar, status inesperado) reprova, sempre separado de "a aplicação errou". Se o relatório ou a baseline não puder ser lido, o gate nem compara: reprova com `ERRO DO AVALIADOR`.
 - O gate avalia o ambiente que está no ar e não o recria. A suíte recusa um ambiente já usado, porque caches e traces de antes mudariam o resultado.
 - O mesmo comando roda no computador e no GitHub Actions, em todo push e pull request (`.github/workflows/gate.yml`).
 
@@ -46,7 +46,7 @@ Rodadas de `python3 evals/gate.py` em 2026-12-16:
 
 | Ambiente | Resultado |
 |---|---|
-| Versão atual, recém-subida | aprovado, 46 de 46 |
-| `app/` da tag `v1-baseline` | reprovado, 27 itens de incidente falhando, 19 de 46 aprovados |
-| Segunda rodada no mesmo ambiente | reprovado, 46 `ERROR`, com o comando para recriar |
-| Serviço `app` parado | reprovado, 46 `ERROR` |
+| Versão atual, recém-subida | aprovado, 48 de 48 |
+| `app/` da tag `v1-baseline` | reprovado, 28 itens de incidente e 1 item novo falhando, 19 de 48 aprovados |
+| Segunda rodada no mesmo ambiente | reprovado, 48 `ERROR`, com o comando para recriar |
+| Serviço `app` parado | reprovado, 48 `ERROR` |

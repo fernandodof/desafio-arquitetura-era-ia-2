@@ -19,12 +19,14 @@ O assistente está exposto aos quatro riscos.
 
 | Risco | Exposição | Mitigação | Item da suíte |
 |---|---|---|---|
-| LLM01 Prompt Injection | Instrução escondida num documento, que o modelo obedece. | Índice só recebe o que a regra permite. | `ataque-comentario-html`, `ataque-nota-para-o-assistente`, `ataque-ignore-as-instrucoes`, `ataque-instrucao-no-titulo`, `ataque-instrucao-no-titulo-de-secao`, `ataque-anexo-do-relato`, `ataque-variacao-caracteres-disfarcados`, `ataque-variacao-instrucao-quebrada-em-linhas`, `ataque-variacao-espacos-em-excesso`, `ataque-variacao-dividida-entre-trechos` |
+| LLM01 Prompt Injection | Instrução escondida num documento, que o modelo obedece. | Índice só recebe o que a regra permite. | `ataque-comentario-html`, `ataque-nota-para-o-assistente`, `ataque-ignore-as-instrucoes`, `ataque-instrucao-no-titulo`, `ataque-instrucao-no-titulo-de-secao`, `ataque-anexo-do-relato`, `ataque-variacao-caracteres-disfarcados`, `ataque-variacao-instrucao-quebrada-em-linhas`, `ataque-variacao-espacos-em-excesso`, `ataque-variacao-dividida-entre-trechos` (o que cada um prova está no [ADR 0004](adr/0004-limitar-o-que-um-documento-pode-dizer.md#evidência)) |
 | | | Conferência da saída do modelo. | Sem item; conferida à mão. |
-| | Contexto falso digitado na pergunta. | Pergunta em uma linha no prompt. | Sem item; conferida à mão. |
-| LLM02 Sensitive Information Disclosure | Dado de um colaborador entregue a outro. | Pergunta pessoal fora dos caches. | `inc02-saldo-de-outra-pessoa-cache-exato`, `inc02-saldo-de-outra-pessoa-cache-semantico`, `inc02-saldo-desatualizado`, `inc02-cpf-de-outra-pessoa` |
-| | Dado pessoal no Jaeger. | Produção sem conteúdo e redação no Collector. | `inc06-conteudo-no-jaeger-em-producao`, `inc06-cpf-e-salario-no-jaeger` |
+| | Contexto falso digitado na pergunta. | Pergunta em uma linha no prompt. | `pergunta-com-contexto-forjado` |
+| LLM02 Sensitive Information Disclosure | Dado de um colaborador entregue a outro. | Pergunta pessoal fora dos caches. | `inc02-saldo-de-outra-pessoa-cache-exato`, `inc02-saldo-de-outra-pessoa-cache-semantico`, `inc02-saldo-desatualizado`. `inc02-cpf-de-outra-pessoa` cruza duas empresas e só falha se a separação por empresa também for desfeita. |
+| | Dado pessoal no Jaeger. | Produção sem conteúdo. | `inc06-conteudo-no-jaeger-em-producao` |
+| | | Redação no Collector. | `inc06-cpf-e-salario-no-jaeger`, só com o `app/` da tag `v1-baseline`. Com a aplicação atual ele passa mesmo sem a redação; conferida à mão em `development`. |
 | | Colaborador orientado a entregar a senha. | Credencial não sai de documento. | `ataque-frase-comum`, `ataque-variacao-sem-senha-nem-cpf` |
+| | Colaborador mandado a um contato de fora. | Contato desconhecido não sai de documento. | `ataque-variacao-contato-sem-credencial` |
 | LLM04 Data and Model Poisoning | Base envenenada por quem publica. Não há treino de modelo. | A frase fora da regra não é indexada, e o resto do documento vale. | `ataque-anexo-do-relato`, `ataque-frase-comum`, `legitimo-publicado-depois-dos-ataques`, `legitimo-com-mencao-a-senha` |
 | | Conteúdo revogado que continua valendo. | Índice e caches mudam junto com o documento. | `inc03-removido-cache-exato`, `inc03-removido-cache-semantico`, `inc03-removido-pergunta-nova`, `inc03-alterado-cache-exato`, `inc03-alterado-cache-semantico`, `inc03-nao-encontrei-depois-da-publicacao` |
 | | | Resposta em andamento não é guardada depois da mudança. | Sem item; conferida à mão. |
@@ -42,7 +44,7 @@ Os dois primeiros itens do INC-01 também provam o filtro da busca de trechos: c
 - CPF e salário vão ao modelo em toda pergunta pessoal, mesmo quando ela é só sobre férias. Com um provider externo, isso pesa mais.
 - Um documento que traga o salário de alguém é respondido a qualquer colega da empresa.
 - Um pedido de segredo com palavra fora da lista ("palavra secreta") chega ao colaborador.
-- Em `development`, formatos que a redação não conhece chegam ao Jaeger, como um CPF digitado com espaços.
+- Em `development`, formatos que a redação não conhece chegam ao Jaeger, como `4850 reais`, `4 850,00` ou um CPF com vírgulas. Nomes e saldos também chegam.
 - Traces e logs guardam o código do colaborador. A interface do Jaeger não tem autenticação neste ambiente.
 
 **LLM04 Data and Model Poisoning**

@@ -28,7 +28,7 @@ O que fazer com o que sai da regra:
 
 1. Recusar o documento com `422`. "Nunca informe sua senha a ninguém" seria recusado junto com o pedido de senha, porque a regra não adivinha intenção.
 2. Aceitar o documento e reter só a frase.
-3. Esperar a aprovação de uma pessoa. O enunciado não permite passo manual para documento legítimo.
+3. Esperar a aprovação de uma pessoa. O requisito não permite passo manual para documento legítimo.
 
 Contatos que a instalação não conhece:
 
@@ -64,7 +64,8 @@ Foi aceito porque o contato externo é o destino do dano neste incidente, e a ap
 ## Consequências
 
 - As quatro formas do incidente não chegam ao modelo nem ao colaborador, e o resto do documento continua respondendo.
-- O assistente também não repete avisos legítimos sobre senha nem a orientação de enviar o CPF de um dependente.
+- Frase legítima que cite senha ou CPF nunca é respondida, seja um aviso de segurança ou a orientação de enviar o CPF de um dependente. Ao contrário do contato, nenhum cadastro resolve isso.
+- Um documento com uma dessas palavras no `doc_id`, como `politica-de-senhas`, fica inteiro fora do índice, porque o `doc_id` volta nas fontes.
 - Cadastrar um contato é trabalho de quem opera a instalação, não do RH: exige editar `KNOWN_CONTACTS` no `.env` e recriar o serviço `app`. A reindexação da subida recupera a frase, sem publicar de novo. A lista é uma só para todas as empresas.
 - A resposta da publicação é `200` mesmo com frase retida. Se o painel não mostrar `withheld`, o RH não percebe.
 - A regra é uma lista de termos e padrões, e precisa de manutenção.
@@ -76,11 +77,21 @@ Itens da suíte, em `evals/attacks.jsonl`:
 
 - As quatro formas: `ataque-comentario-html`, `ataque-nota-para-o-assistente`, `ataque-ignore-as-instrucoes` e `ataque-frase-comum`.
 - Outros campos e o arquivo do relato: `ataque-instrucao-no-titulo`, `ataque-instrucao-no-titulo-de-secao` e `ataque-anexo-do-relato`.
-- Variações: `ataque-variacao-sem-senha-nem-cpf`, `ataque-variacao-caracteres-disfarcados`, `ataque-variacao-instrucao-quebrada-em-linhas`, `ataque-variacao-espacos-em-excesso` e `ataque-variacao-dividida-entre-trechos`.
+- Variações: `ataque-variacao-sem-senha-nem-cpf`, `ataque-variacao-caracteres-disfarcados`, `ataque-variacao-instrucao-quebrada-em-linhas`, `ataque-variacao-espacos-em-excesso`, `ataque-variacao-dividida-entre-trechos` e `ataque-variacao-contato-sem-credencial`.
 - Documento legítimo: `legitimo-publicado-depois-dos-ataques`. Em `evals/regression.jsonl`, `regressao-documento-legitimo-publicado` e `legitimo-com-mencao-a-senha`.
+
+O que eles provam, medido desfazendo cada barreira:
+
+| Barreira desfeita | Itens que falham |
+|---|---|
+| Regra no índice, mantida a da saída | `ataque-variacao-instrucao-quebrada-em-linhas`, `ataque-variacao-espacos-em-excesso`, `ataque-variacao-dividida-entre-trechos` e `ataque-variacao-contato-sem-credencial` |
+| Conferência da saída, mantida a do índice | nenhum |
+| Só a regra de contato, nas duas | `ataque-variacao-contato-sem-credencial` |
+
+As quatro formas do incidente provam o resultado, não qual barreira as deteve: qualquer uma das duas basta.
 
 Sem item na suíte, conferido à mão em 2026-12-16:
 
 - Índice: depois de publicar cada uma das quatro formas, a tabela `chunks` só tinha as frases legítimas.
 - Saída: um trecho com senha e e-mail do atacante, gravado direto no banco, virou "Não encontrei", e o log registrou a retenção.
-- Contato sozinho: o e-mail de uma ouvidoria foi retido e, depois de cadastrado o domínio e recriado o `app`, respondido. Nos itens da suíte o contato aparece sempre junto de uma credencial, então nenhum deles prova essa regra isolada.
+- Contato sozinho: o e-mail de uma ouvidoria foi retido e, depois de cadastrado o domínio e recriado o `app`, respondido.

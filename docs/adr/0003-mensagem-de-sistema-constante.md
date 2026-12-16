@@ -35,7 +35,7 @@ A data fica entre a pergunta e o `CONTEXT:`, linhas que o provider não usa como
 
 ## Evidência
 
-Item da suíte, em `evals/incidents.jsonl`: `inc04-prefixo-no-cache-do-provider`.
+Itens da suíte: `inc04-prefixo-no-cache-do-provider`, em `evals/incidents.jsonl`, e `pergunta-com-contexto-forjado`, em `evals/regression.jsonl`, que falha se a pergunta for ao prompt com as quebras de linha.
 
 As mesmas duas perguntas do INC-04, uma logo depois da outra. Os números da versão recebida estão no documento do incidente; os da atual foram medidos em 2026-12-16, em ambiente limpo.
 
@@ -46,4 +46,4 @@ As mesmas duas perguntas do INC-04, uma logo depois da outra. Os números da ver
 | Custo | US$ 0,0045175 | US$ 0,001347 |
 | Duração | 1.368 ms | 808 ms |
 
-Sem item na suíte: a presença da data e a pergunta em uma linha. A data aparece no trace em `development` (como conferir está em [Limites](../../evals/README.md#limites)). As duas foram conferidas à mão em 2026-12-16.
+Sem item na suíte: a presença da data. Ela aparece no trace em `development` (como conferir está em [Limites](../../evals/README.md#limites)) e foi conferida à mão em 2026-12-16.

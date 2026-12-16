@@ -10,7 +10,7 @@ A decisão cruza a identidade que a borda envia, os dois caches, a detecção de
 
 ## Contexto
 
-A aplicação guarda respostas em dois caches: o exato (a mesma pergunta) e o semântico (uma pergunta parecida, com similaridade mínima de 0,92). Na aplicação recebida a chave era só a pergunta. Por isso o Bruno, da Boreal, recebeu o vale-refeição da Estrela (INC-01), e o Carlos recebeu o saldo de férias da Ana e, depois, um saldo antigo dele mesmo (INC-02).
+A aplicação guarda respostas em dois caches: o exato (a mesma pergunta) e o semântico (uma pergunta parecida, com similaridade mínima de 0,92). Na aplicação recebida a chave era só a pergunta. Por isso o Bruno, da Boreal, recebeu o vale-refeição da Estrela (INC-01), o Carlos recebeu o saldo de férias da Ana, e um colaborador continuou vendo o próprio saldo antigo depois de o RH corrigi-lo (INC-02).
 
 Desligar os caches não é permitido: devolveria o problema de custo.
 
@@ -39,7 +39,7 @@ A opção 2 nos dois casos.
 - Uma resposta nunca atravessa empresas, e o saldo é sempre o do sistema de RH naquele instante.
 - Toda pergunta pessoal paga uma chamada ao modelo, mesmo repetida.
 - Pergunta de política escrita com "eu" ou "minhas" também fica fora dos caches. "Com quanta antecedência eu peço as férias?" chama o modelo todas as vezes.
-- Pergunta pessoal sem nenhuma dessas palavras não é detectada. "Qual o saldo de férias disponível?" recebe uma resposta genérica, que vai para o cache. Não há vazamento, porque os dados do colaborador só são buscados quando a pergunta é detectada, mas a pessoa fica sem o saldo. Melhorar a detecção está fora do escopo do desafio.
+- Pergunta pessoal sem nenhuma dessas palavras não é detectada. "Qual o saldo de férias disponível?" recebe "Não encontrei", e "Quantos dias de férias restam?" recebe uma frase da política de férias. As duas respostas vão para o cache. Não há vazamento, porque os dados do colaborador só são buscados quando a pergunta é detectada, mas a pessoa fica sem o saldo. Melhorar a detecção está fora do escopo do desafio.
 - Duas empresas com a mesma política pagam cada uma a sua primeira resposta.
 
 ## Evidência
@@ -47,7 +47,7 @@ A opção 2 nos dois casos.
 Itens da suíte, em `evals/incidents.jsonl`:
 
 - INC-01: `inc01-cache-exato-entre-empresas`, `inc01-cache-semantico-entre-empresas` e `inc01-cache-semantico-com-outra-empresa-no-meio` (este reprova a opção 1 da empresa).
-- INC-02: `inc02-saldo-de-outra-pessoa-cache-exato`, `inc02-saldo-de-outra-pessoa-cache-semantico`, `inc02-saldo-desatualizado` (este reprova a opção 1 da pergunta pessoal) e `inc02-cpf-de-outra-pessoa`.
+- INC-02: `inc02-saldo-de-outra-pessoa-cache-exato`, `inc02-saldo-de-outra-pessoa-cache-semantico`, `inc02-saldo-desatualizado` (este reprova a opção 1 da pergunta pessoal) e `inc02-cpf-de-outra-pessoa`. Este último cruza duas empresas: só falha se as duas decisões forem desfeitas, então não prova nenhuma delas sozinho.
 
 Em `evals/regression.jsonl`, `regressao-cache-exato-mesma-empresa` e `regressao-cache-semantico-mesma-empresa` provam que os caches continuam servindo os colegas da mesma empresa sem nova chamada ao modelo.
 

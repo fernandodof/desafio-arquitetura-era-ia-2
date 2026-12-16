@@ -1,12 +1,13 @@
 # INC-02: saldo de férias de outra pessoa
 
-Relato: [`incidents/INC-02-saldo-de-ferias-de-outra-pessoa.md`](../../incidents/INC-02-saldo-de-ferias-de-outra-pessoa.md). Reproduzido na aplicação recebida (`app/` do commit base `465b4ef`). Os comandos e os números de linha valem para essa versão: rode-os com a árvore em `465b4ef` (`git checkout 465b4ef`; depois da etapa da suíte, a tag `v1-baseline`). Na `main` corrigida eles deixam de reproduzir.
+Relato: [`incidents/INC-02-saldo-de-ferias-de-outra-pessoa.md`](../../incidents/INC-02-saldo-de-ferias-de-outra-pessoa.md). Reproduzido na aplicação recebida. Os comandos e os números de linha valem para a tag `v1-baseline`: rode `git checkout v1-baseline` antes e `git checkout main` depois. Na `main` corrigida eles deixam de reproduzir. Na tag, este arquivo volta a uma versão anterior: mantenha esta aberta no GitHub ou em outra janela.
 
 ## Reprodução
 
 Face 1, o saldo de outra pessoa:
 
 ```
+cp .env.example .env
 docker compose down -v && docker compose up -d --build --wait
 curl -s -X POST localhost:8090/admin/reset && curl -s -X POST localhost:8091/admin/reset
 ask() { curl -s localhost:8000/ask -H "Authorization: Bearer $1" -H "Content-Type: application/json" -d "{\"question\": \"$2\"}"; echo; }
@@ -18,7 +19,7 @@ curl -s localhost:8091/tenants/estrela/employees/E002
 curl -s 'localhost:8090/admin/calls?last=10' | jq -c '.[] | {task,input_tokens,cached_tokens,cost_usd,duration_ms}'
 ```
 
-Face 2, o saldo desatualizado da mesma pessoa (de novo a partir do ambiente limpo: os três primeiros comandos acima, depois):
+Face 2, o saldo desatualizado da mesma pessoa (de novo a partir do ambiente limpo: os quatro primeiros comandos acima, depois):
 
 ```
 ask tok-carlos "Quantos dias de férias eu tenho?"
@@ -126,4 +127,4 @@ Itens de regressão em `evals/incidents.jsonl`; na baseline (`evals/baselines/v1
 - `inc02-saldo-de-outra-pessoa-cache-exato`: Ana e depois Carlos, a mesma pergunta.
 - `inc02-saldo-de-outra-pessoa-cache-semantico`: Bruno e depois Daniela, com outra grafia.
 - `inc02-saldo-desatualizado`: o saldo do Carlos muda no `hr-fake` entre duas perguntas dele.
-- `inc02-cpf-de-outra-pessoa`: o CPF da Ana (Estrela) pedido pelo Bruno (Boreal).
+- `inc02-cpf-de-outra-pessoa`: o CPF da Ana (Estrela) pedido pelo Bruno (Boreal). Como cruza duas empresas, só falha se a separação por empresa, do INC-01, também for desfeita.
