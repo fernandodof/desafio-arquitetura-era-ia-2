@@ -4,7 +4,7 @@
 - Os caches de respostas passam a ser separados por empresa: uma resposta gerada para uma empresa não é servida a outra (INC-01).
 - Perguntas sobre a situação do próprio colaborador não leem nem gravam nos caches de respostas: cada uma chega ao modelo com os dados atuais do sistema de RH (INC-02).
 - A data e a hora atuais saem do início das instruções e passam para a mensagem do usuário, antes do contexto. O modelo continua a recebê-las em toda chamada, e as instruções voltam a ser reaproveitadas pelo cache de prompt do provider (INC-04).
-- O índice e os caches de respostas acompanham os documentos: remover ou alterar um documento apaga os trechos antigos e todas as respostas guardadas da empresa, inclusive as "não encontrei". Republicar um documento idêntico não apaga nada, e as outras empresas não são afetadas. Se a indexação falhar, a publicação ou a remoção inteira é desfeita e precisa ser repetida (INC-03). O schema mudou: suba com o volume limpo.
+- O índice e os caches de respostas acompanham os documentos: remover ou alterar um documento apaga os trechos antigos e todas as respostas guardadas da empresa, inclusive as "não encontrei". Republicar um documento idêntico não apaga nada, e as outras empresas não são afetadas. Se o RH remover todos os documentos de uma empresa, a carga inicial não os traz de volta. Se a indexação falhar, a publicação ou a remoção inteira é desfeita e precisa ser repetida (INC-03). O schema mudou: suba com o volume limpo.
 
 ## 2026-08-12
 - O assistente passa a receber a data e a hora atuais no início das instruções do modelo. Pedido do produto: responder perguntas que dependem do dia, como prazos de solicitação de férias.

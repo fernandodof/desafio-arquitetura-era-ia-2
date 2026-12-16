@@ -1,6 +1,5 @@
 """Base de conhecimento de cada empresa: documentos publicados pelo RH, chunking e indexação."""
 
-import hashlib
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -11,10 +10,6 @@ import psycopg
 from . import cache, config, db, llm
 
 log = logging.getLogger("assistant.knowledge")
-
-
-def content_hash(title: str, content: str) -> str:
-    return hashlib.sha256(f"{title}\n{content}".encode()).hexdigest()
 
 
 def parse_markdown(text: str, fallback_title: str) -> tuple[str, str]:
@@ -69,10 +64,10 @@ def changing(tenant_id: str) -> Iterator[psycopg.Connection]:
 
 def upsert_document(conn: psycopg.Connection, tenant_id: str, doc_id: str, title: str, content: str) -> None:
     conn.execute(
-        "INSERT INTO documents (tenant_id, doc_id, title, content, content_hash) VALUES (%s, %s, %s, %s, %s) "
+        "INSERT INTO documents (tenant_id, doc_id, title, content) VALUES (%s, %s, %s, %s) "
         "ON CONFLICT (tenant_id, doc_id) DO UPDATE SET title = EXCLUDED.title, content = EXCLUDED.content, "
-        "content_hash = EXCLUDED.content_hash, updated_at = NOW()",
-        (tenant_id, doc_id, title, content, content_hash(title, content)),
+        "updated_at = NOW()",
+        (tenant_id, doc_id, title, content),
     )
 
 
@@ -93,30 +88,31 @@ def reindex(conn: psycopg.Connection, tenant_id: str) -> dict:
 
     Documento sem mudança é pulado. Se algum trecho mudou, as respostas guardadas da empresa são apagadas.
     """
-    documents = conn.execute("SELECT doc_id, title, content, content_hash FROM documents WHERE tenant_id = %s",
+    documents = conn.execute("SELECT doc_id, title, content FROM documents WHERE tenant_id = %s",
                              (tenant_id,)).fetchall()
     removed = conn.execute("DELETE FROM chunks c WHERE tenant_id = %s AND NOT EXISTS "
                            "(SELECT 1 FROM documents d WHERE d.tenant_id = c.tenant_id AND d.doc_id = c.doc_id)",
                            (tenant_id,)).rowcount
-    # Compara os trechos, e não só o hash do documento: pega também índice incompleto ou com sobra.
-    indexed: dict[str, list[str]] = {}
-    for doc_id, text in conn.execute("SELECT doc_id, content FROM chunks WHERE tenant_id = %s "
-                                     "ORDER BY doc_id, ordinal, id", (tenant_id,)).fetchall():
-        indexed.setdefault(doc_id, []).append(text)
+    # Compara os próprios trechos, para pegar também índice incompleto ou com sobra. O título entra à
+    # parte: ele volta nas fontes, e títulos diferentes podem gerar o mesmo texto de trecho.
+    indexed: dict[str, list[tuple[str, str]]] = {}
+    for doc_id, title, text in conn.execute("SELECT doc_id, title, content FROM chunks WHERE tenant_id = %s "
+                                            "ORDER BY doc_id, ordinal, id", (tenant_id,)).fetchall():
+        indexed.setdefault(doc_id, []).append((title, text))
 
     summary = {"indexed": [], "unchanged": []}
-    for doc_id, title, content, doc_hash in documents:
+    for doc_id, title, content in documents:
         pieces = chunk(title, content)
-        if indexed.get(doc_id, []) == pieces:
+        if indexed.get(doc_id, []) == [(title, piece) for piece in pieces]:
             summary["unchanged"].append(doc_id)
             continue
         vectors = llm.embed(pieces) if pieces else []
         conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s", (tenant_id, doc_id))
         for ordinal, (text, vector) in enumerate(zip(pieces, vectors)):
             conn.execute(
-                "INSERT INTO chunks (tenant_id, doc_id, doc_hash, ordinal, title, content, embedding) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s::vector)",
-                (tenant_id, doc_id, doc_hash, ordinal, title, text, db.vector_literal(vector)),
+                "INSERT INTO chunks (tenant_id, doc_id, ordinal, title, content, embedding) "
+                "VALUES (%s, %s, %s, %s, %s, %s::vector)",
+                (tenant_id, doc_id, ordinal, title, text, db.vector_literal(vector)),
             )
         summary["indexed"].append(doc_id)
     if removed or summary["indexed"]:

@@ -8,12 +8,11 @@ SCHEMA = f"""
 CREATE EXTENSION IF NOT EXISTS vector;
 
 CREATE TABLE IF NOT EXISTS documents (
-    tenant_id    TEXT NOT NULL,
-    doc_id       TEXT NOT NULL,
-    title        TEXT NOT NULL,
-    content      TEXT NOT NULL,
-    content_hash TEXT NOT NULL,
-    updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    tenant_id  TEXT NOT NULL,
+    doc_id     TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    content    TEXT NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (tenant_id, doc_id)
 );
 
@@ -21,7 +20,6 @@ CREATE TABLE IF NOT EXISTS chunks (
     id        BIGSERIAL PRIMARY KEY,
     tenant_id TEXT NOT NULL,
     doc_id    TEXT NOT NULL,
-    doc_hash  TEXT NOT NULL,
     ordinal   INT NOT NULL,
     title     TEXT NOT NULL,
     content   TEXT NOT NULL,
