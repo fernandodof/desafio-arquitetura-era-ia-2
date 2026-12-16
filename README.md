@@ -4,11 +4,11 @@
 
 Este repositório contém um assistente com IA para colaboradores de duas empresas fictícias, a Padaria Estrela e a Metalúrgica Boreal. Ele responde sobre as políticas da empresa (férias, vale-refeição, plano de saúde) a partir dos documentos que o RH publica, e sobre a situação da própria pessoa (saldo de férias, benefícios) a partir do sistema de RH. É uma aplicação Python com FastAPI, com busca vetorial e cache de respostas no Postgres. O modelo de IA e o sistema de RH são simulados: tudo roda no Docker, sem chave paga.
 
-A aplicação chegou com seis incidentes em que respondia `200` e errava: entregava dados de outra empresa e de colegas, repetia política revogada, custava o triplo, pedia senha por e-mail e gravava CPF na telemetria. A solução corrige as seis causas e transforma cada incidente em teste. Os caches são separados por empresa e não guardam resposta pessoal; índice e caches mudam junto com os documentos; a parte fixa do prompt volta a ser cobrada com desconto; uma regra fora do modelo limita o que um documento pode dizer; e os traces passam por um OpenTelemetry Collector que redige CPF e salário. Um gate compara cada teste com o resultado da versão recebida (tag `v1-baseline`), no computador e no GitHub Actions.
+A aplicação chegou com seis incidentes em que respondia `200` e errava: entregava dados de outra empresa e de colegas, repetia política revogada, custava mais que o triplo, pedia senha por e-mail e gravava CPF na telemetria. A solução corrige as seis causas e transforma cada incidente em teste. Os caches são separados por empresa e não guardam resposta pessoal; índice e caches mudam junto com os documentos; a parte fixa do prompt volta a ser cobrada com desconto; uma regra fora do modelo limita o que um documento pode dizer; e os traces passam por um OpenTelemetry Collector que redige CPF e salário. Um gate compara cada teste com o resultado da versão recebida (tag `v1-baseline`), no computador e no GitHub Actions.
 
 ## Como rodar
 
-Você precisa de Git, Docker com Compose v2, `curl` e Python 3.9 ou mais novo (só a biblioteca padrão, para a suíte e o gate). As portas `8000`, `8090`, `8091`, `5432` e `16686` precisam estar livres. Rode os comandos na raiz de um clone deste repositório.
+Você precisa de Git, Docker com Compose v2, `curl` e Python 3.9 ou mais novo (só a biblioteca padrão, para a suíte e o gate). Para repetir as reproduções dos incidentes, também de `jq`. As portas `8000`, `8090`, `8091`, `5432` e `16686` precisam estar livres. Rode os comandos na raiz de um clone deste repositório.
 
 ### Em `production` (padrão)
 
@@ -59,7 +59,7 @@ Os traces gravados em `development` continuam no Jaeger até um `docker compose 
 
 ### Suíte e gate
 
-O gate roda a suíte e compara o resultado com a baseline. Leva cerca de 1 minuto e exige um ambiente recém-criado, em `production`: num ambiente já usado, ele reprova e diz como recriá-lo.
+O gate roda a suíte e compara o resultado com a baseline, que é o resultado da versão recebida. Leva cerca de 1 minuto e exige um ambiente recém-criado, em `production`: num ambiente já usado, ele reprova e diz como recriá-lo.
 
 ```
 docker compose down -v && docker compose up -d --build --wait
@@ -175,7 +175,7 @@ As fronteiras de confiança, a cobertura do OWASP para LLM e os riscos que conti
 - A regra de conteúdo é uma lista de termos e padrões. Pedidos com outras palavras e informação falsa ainda passam ([INC-05](docs/incidents/INC-05.md#riscos-que-continuam-abertos)), e frases legítimas que citam senha, CPF ou contato não cadastrado são omitidas ([ADR 0004](docs/adr/0004-limitar-o-que-um-documento-pode-dizer.md#consequências)).
 - A pergunta pessoal é reconhecida por palavras como "eu" e "meu". Sem elas, a pessoa não recebe o próprio saldo ([ADR 0001](docs/adr/0001-cache-por-empresa-sem-pergunta-pessoal.md#consequências)).
 - CPF e salário continuam indo ao modelo em toda pergunta pessoal ([riscos residuais](docs/threat-model.md#riscos-residuais)).
-- A suíte não cobre tudo. A data e a hora no prompt, por exemplo, são conferidas à mão em `development`, e a redação, com a aplicação atual, também ([limites da suíte](evals/README.md#limites)).
+- A suíte não cobre tudo. A data e a hora no prompt e a redação do Collector, por exemplo, são conferidas à mão em `development`. O item de redação passa mesmo com ela desligada, porque em `production` não há conteúdo para redigir ([limites da suíte](evals/README.md#limites)).
 
 ## Arquivos acrescentados
 
@@ -187,4 +187,4 @@ Além do que o desafio já previa:
 - `evals/gate.py`: o gate.
 - `evals/test_gate.py`: testa as regras do gate sem subir o ambiente, com `python3 evals/test_gate.py`.
 
-Os documentos citam o "roteiro do avaliador" e "requisitos": são os do enunciado do desafio, que fica no repositório base.
+Os documentos citam o "roteiro do avaliador" e "requisitos": são os do enunciado do desafio, que fica no repositório base, indicado em "forked from" no topo da página deste repositório no GitHub.
